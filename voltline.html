@@ -761,7 +761,7 @@ const TEMPLATES = {
         wireSpecs: [
           [0, '2', 1, 'L1'],
           [1, 'X1', 2, 'L'],
-          [2, '+', 3, '1'],
+          [2, '+', 3, '1↑'],
         ],
       };
     }
@@ -1204,7 +1204,7 @@ function computeDiff(snapA, snapB, sheetId) {
   return result;
 }
 
-function Canvas({ state, dispatch, view, setView, showToast }) {
+function Canvas({ state, dispatch, view, setView, setPanel, showToast }) {
   const svgRef = useRef(null);
   const [drag, setDrag] = useState(null);
   const [pan, setPan] = useState(false);
@@ -1286,6 +1286,7 @@ function Canvas({ state, dispatch, view, setView, showToast }) {
     const { x, y } = screenToSvg(e);
     const c = sheet.components[id];
     dispatch({ type: 'SELECT', id, kind: 'component' });
+    setPanel('inspector');
     setDrag({ id, offsetX: x - c.x, offsetY: y - c.y });
     e.stopPropagation();
   };
@@ -1357,7 +1358,7 @@ function Canvas({ state, dispatch, view, setView, showToast }) {
           selected={!state.diff && state.selectedId === w.id}
           dimmed={state.pendingPlace || state.pendingWire}
           ghostState={ghostStateFor(state.diff?.result, 'wires', w.id)}
-          onClick={(id) => dispatch({ type: 'SELECT', id, kind: 'wire' })}
+          onClick={(id) => { dispatch({ type: 'SELECT', id, kind: 'wire' }); setPanel('inspector'); }}
         />
       ))}
       {pendingWireGhost && (
@@ -1622,8 +1623,8 @@ function HistoryView({ state, dispatch, showToast }) {
     } else {
       dispatch({ type: 'SET_DIFF', diff: null });
     }
-    return () => dispatch({ type: 'SET_DIFF', diff: null });
   }, [snapA, snapB, state.activeSheet]);
+  useEffect(() => () => dispatch({ type: 'SET_DIFF', diff: null }), [dispatch]);
 
   return (
     <div style={{ padding: '8px 12px' }}>
@@ -1792,10 +1793,6 @@ function App() {
   }, []);
 
   useEffect(() => {
-    if (state.selectedId) setPanel('inspector');
-  }, [state.selectedId]);
-
-  useEffect(() => {
     const onKey = (e) => {
       const inField = e.target.matches('input, textarea');
       if ((e.metaKey || e.ctrlKey) && e.key === 'k') { e.preventDefault(); setPaletteOpen(o => !o); return; }
@@ -1888,7 +1885,7 @@ function App() {
             <button style={{ marginLeft: 'auto' }} onClick={() => dispatch({ type: 'SET_DIFF', diff: null })}>Exit diff</button>
           </div>
         )}
-        <Canvas state={state} dispatch={dispatch} view={view} setView={setView} showToast={showToast}/>
+        <Canvas state={state} dispatch={dispatch} view={view} setView={setView} setPanel={setPanel} showToast={showToast}/>
         <div className="floating zoom-controls">
           <button onClick={() => setView(v => ({ ...v, zoom: Math.max(0.25, v.zoom * 0.8) }))}>−</button>
           <span className="pct">{Math.round(view.zoom * 100)}%</span>
