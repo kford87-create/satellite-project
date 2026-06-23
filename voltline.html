@@ -552,10 +552,10 @@ const SYMBOLS = {
   terminal: {
     label: 'Terminal block', tagPrefix: 'X', w: 80, h: 30,
     terminals: [
-      { id: '1', x: 10, y: 0,  dir: 'U' }, { id: '1', x: 10, y: 30, dir: 'D' },
-      { id: '2', x: 30, y: 0,  dir: 'U' }, { id: '2', x: 30, y: 30, dir: 'D' },
-      { id: '3', x: 50, y: 0,  dir: 'U' }, { id: '3', x: 50, y: 30, dir: 'D' },
-      { id: '4', x: 70, y: 0,  dir: 'U' }, { id: '4', x: 70, y: 30, dir: 'D' },
+      { id: '1↑', x: 10, y: 0,  dir: 'U' }, { id: '1↓', x: 10, y: 30, dir: 'D' },
+      { id: '2↑', x: 30, y: 0,  dir: 'U' }, { id: '2↓', x: 30, y: 30, dir: 'D' },
+      { id: '3↑', x: 50, y: 0,  dir: 'U' }, { id: '3↓', x: 50, y: 30, dir: 'D' },
+      { id: '4↑', x: 70, y: 0,  dir: 'U' }, { id: '4↓', x: 70, y: 30, dir: 'D' },
     ],
     defaults: { partNumber: 'UT 4', manufacturer: 'Phoenix', rating: '24A 800V' },
     render: () => (
@@ -782,7 +782,6 @@ const initialState = () => {
     pendingWire: null,
     symbolStyle: 'IEC',
     mode: 'simple',
-    panel: 'inspector',
     snapshots: [],
     diff: null,
   };
@@ -790,11 +789,18 @@ const initialState = () => {
 
 function clampPos(v) { return Math.round(v / 5) * 5; }
 
+function nextTag(components, prefix) {
+  const used = new Set(Object.values(components).map(c => c.tag));
+  let n = 1;
+  while (used.has(`-${prefix}${n}`)) n++;
+  return `-${prefix}${n}`;
+}
+
 function reducer(state, action) {
   switch (action.type) {
     case 'SELECT': {
       const { id, kind } = action;
-      return { ...state, selectedId: id, selectedType: kind, panel: id ? 'inspector' : state.panel };
+      return { ...state, selectedId: id, selectedType: kind };
     }
     case 'BEGIN_PLACE': {
       return { ...state, pendingPlace: action.symType, selectedId: null, selectedType: null };
@@ -806,11 +812,10 @@ function reducer(state, action) {
       const { symType, x, y } = action;
       const sheet = state.sheets[state.activeSheet];
       const sym = SYMBOLS[symType];
-      const sameKind = Object.values(sheet.components).filter(c => c.symType === symType).length + 1;
       const id = uid('comp');
       const comp = {
         id, symType, x: clampPos(x), y: clampPos(y),
-        tag: `-${sym.tagPrefix}${sameKind}`,
+        tag: nextTag(sheet.components, sym.tagPrefix),
         properties: { ...sym.defaults },
       };
       return {
@@ -857,9 +862,8 @@ function reducer(state, action) {
       const c = sheet.components[action.id];
       if (!c) return state;
       const sym = SYMBOLS[c.symType];
-      const sameKind = Object.values(sheet.components).filter(x => x.symType === c.symType).length + 1;
       const id = uid('comp');
-      const copy = { ...c, id, x: c.x + 30, y: c.y + 30, tag: `-${sym.tagPrefix}${sameKind}` };
+      const copy = { ...c, id, x: c.x + 30, y: c.y + 30, tag: nextTag(sheet.components, sym.tagPrefix) };
       return {
         ...state,
         selectedId: id, selectedType: 'component',
@@ -908,11 +912,13 @@ function reducer(state, action) {
         ...state,
         sheets: { ...state.sheets, [id]: { id, name, components: {}, wires: {}, wireCounter: 0 } },
         sheetOrder: [...state.sheetOrder, id],
-        activeSheet: id, selectedId: null, selectedType: null, diff: null,
+        activeSheet: id, selectedId: null, selectedType: null,
+        pendingPlace: null, pendingWire: null, diff: null,
       };
     }
     case 'SWITCH_SHEET': {
-      return { ...state, activeSheet: action.id, selectedId: null, selectedType: null, diff: null };
+      return { ...state, activeSheet: action.id, selectedId: null, selectedType: null,
+        pendingPlace: null, pendingWire: null, diff: null };
     }
     case 'RENAME_SHEET': {
       const sheet = state.sheets[action.id];
@@ -926,7 +932,6 @@ function reducer(state, action) {
     }
     case 'SET_STYLE': return { ...state, symbolStyle: action.style };
     case 'SET_MODE':  return { ...state, mode: action.mode };
-    case 'SET_PANEL': return { ...state, panel: action.panel };
     case 'TAKE_SNAPSHOT': {
       const snap = {
         id: uid('snap'),
@@ -976,28 +981,53 @@ function reducer(state, action) {
   }
 }
 
-function withHistory(state) { return state; }
+const NON_UNDOABLE = new Set([
+  'SELECT','MOVE_WIRE_CURSOR','BEGIN_WIRE','CANCEL_WIRE',
+  'BEGIN_PLACE','CANCEL_PLACE','SET_DIFF','TAKE_SNAPSHOT',
+]);
+const COALESCE_TYPES = new Set(['MOVE_COMPONENT','UPDATE_COMPONENT']);
+const COALESCE_MS = 800;
+
+function targetKey(a) {
+  if (a.id) return a.id;
+  if (a.to && a.to.compId) return a.to.compId;
+  return null;
+}
+
+const PRESERVED_FIELDS = ['snapshots'];
+function carryForward(prior, current) {
+  const out = { ...prior };
+  for (const k of PRESERVED_FIELDS) out[k] = current[k];
+  return out;
+}
 
 function useUndoableReducer(reducer, init) {
   const [state, dispatch] = useReducer((s, a) => {
     if (a.type === 'UNDO') {
-      const past = s.past;
-      if (past.length === 0) return s;
-      const previous = past[past.length - 1];
-      return { past: past.slice(0, -1), present: previous, future: [s.present, ...s.future] };
+      if (s.past.length === 0) return s;
+      const previous = carryForward(s.past[s.past.length - 1], s.present);
+      return { past: s.past.slice(0, -1), present: previous, future: [s.present, ...s.future], meta: null };
     }
     if (a.type === 'REDO') {
-      const future = s.future;
-      if (future.length === 0) return s;
-      const next = future[0];
-      return { past: [...s.past, s.present], present: next, future: future.slice(1) };
+      if (s.future.length === 0) return s;
+      const next = carryForward(s.future[0], s.present);
+      return { past: [...s.past, s.present], present: next, future: s.future.slice(1), meta: null };
     }
     const next = reducer(s.present, a);
     if (next === s.present) return s;
-    const recordable = !['SELECT','MOVE_WIRE_CURSOR','BEGIN_WIRE','CANCEL_WIRE','BEGIN_PLACE','CANCEL_PLACE','SET_PANEL','SET_DIFF'].includes(a.type);
-    if (!recordable) return { ...s, present: next };
-    return { past: [...s.past, s.present].slice(-50), present: next, future: [] };
-  }, { past: [], present: init, future: [] });
+    if (NON_UNDOABLE.has(a.type)) return { ...s, present: next };
+    const now = Date.now();
+    const tk = targetKey(a);
+    if (COALESCE_TYPES.has(a.type) && s.meta && s.meta.type === a.type && s.meta.targetKey === tk && (now - s.meta.time) < COALESCE_MS) {
+      return { past: s.past, present: next, future: [], meta: { type: a.type, targetKey: tk, time: now } };
+    }
+    return {
+      past: [...s.past, s.present].slice(-50),
+      present: next,
+      future: [],
+      meta: { type: a.type, targetKey: tk, time: now },
+    };
+  }, { past: [], present: init, future: [], meta: null });
   return [state.present, dispatch, { canUndo: state.past.length > 0, canRedo: state.future.length > 0 }];
 }
 
@@ -1134,31 +1164,42 @@ function ghostStateFor(diff, kind, id) {
   return null;
 }
 
+function compEqual(a, b) {
+  return a.symType === b.symType && a.x === b.x && a.y === b.y && a.tag === b.tag
+    && a.properties?.partNumber === b.properties?.partNumber
+    && a.properties?.manufacturer === b.properties?.manufacturer
+    && a.properties?.rating === b.properties?.rating;
+}
+function wireEqual(a, b) {
+  return a.from.compId === b.from.compId && a.from.termIdx === b.from.termIdx
+    && a.to.compId === b.to.compId && a.to.termIdx === b.to.termIdx
+    && a.number === b.number;
+}
+
 function computeDiff(snapA, snapB, sheetId) {
   const A = snapA?.sheets[sheetId];
   const B = snapB?.sheets[sheetId];
   const result = {
-    components: { added: new Set(), removed: new Set(), changed: new Set(), all: new Set() },
-    wires: { added: new Set(), removed: new Set(), all: new Set() },
+    components: { added: new Set(), removed: new Set(), changed: new Set() },
+    wires: { added: new Set(), removed: new Set(), changed: new Set() },
   };
   const aComps = A?.components || {};
   const bComps = B?.components || {};
   const aWires = A?.wires || {};
   const bWires = B?.wires || {};
   Object.keys(bComps).forEach(id => {
-    result.components.all.add(id);
     if (!aComps[id]) result.components.added.add(id);
-    else if (JSON.stringify(aComps[id]) !== JSON.stringify(bComps[id])) result.components.changed.add(id);
+    else if (!compEqual(aComps[id], bComps[id])) result.components.changed.add(id);
   });
   Object.keys(aComps).forEach(id => {
-    if (!bComps[id]) { result.components.removed.add(id); result.components.all.add(id); }
+    if (!bComps[id]) result.components.removed.add(id);
   });
   Object.keys(bWires).forEach(id => {
-    result.wires.all.add(id);
     if (!aWires[id]) result.wires.added.add(id);
+    else if (!wireEqual(aWires[id], bWires[id])) result.wires.changed.add(id);
   });
   Object.keys(aWires).forEach(id => {
-    if (!bWires[id]) { result.wires.removed.add(id); result.wires.all.add(id); }
+    if (!bWires[id]) result.wires.removed.add(id);
   });
   return result;
 }
@@ -1197,6 +1238,7 @@ function Canvas({ state, dispatch, view, setView, showToast }) {
       e.preventDefault();
       return;
     }
+    if (e.button !== 0) return;
     if (state.pendingPlace) {
       const { x, y } = screenToSvg(e);
       dispatch({ type: 'ADD_COMPONENT', symType: state.pendingPlace, x: x - SYMBOLS[state.pendingPlace].w / 2, y: y - SYMBOLS[state.pendingPlace].h / 2, keepPlacing: e.shiftKey });
@@ -1212,8 +1254,11 @@ function Canvas({ state, dispatch, view, setView, showToast }) {
 
   const onMouseMove = (e) => {
     if (pan) {
-      const dx = (e.clientX - pan.startX) / view.zoom;
-      const dy = (e.clientY - pan.startY) / view.zoom;
+      const ctm = svgRef.current && svgRef.current.getScreenCTM();
+      const sx = ctm && ctm.a ? ctm.a : 1;
+      const sy = ctm && ctm.d ? ctm.d : sx;
+      const dx = (e.clientX - pan.startX) / sx;
+      const dy = (e.clientY - pan.startY) / sy;
       setView({ ...view, x: pan.vx - dx, y: pan.vy - dy });
       return;
     }
@@ -1247,6 +1292,7 @@ function Canvas({ state, dispatch, view, setView, showToast }) {
 
   const onTerminalDown = (e, compId, termIdx) => {
     if (e.button !== 0) return;
+    e.stopPropagation();
     const { x, y } = screenToSvg(e);
     if (state.pendingWire) {
       dispatch({ type: 'FINISH_WIRE', to: { compId, termIdx } });
@@ -1257,12 +1303,7 @@ function Canvas({ state, dispatch, view, setView, showToast }) {
     }
   };
 
-  const onTerminalUp = (e, compId, termIdx) => {
-    if (!state.pendingWire) return;
-    if (state.pendingWire.from.compId === compId && state.pendingWire.from.termIdx === termIdx) return;
-    dispatch({ type: 'FINISH_WIRE', to: { compId, termIdx } });
-    showToast('Wire connected');
-  };
+  const onTerminalUp = () => {};
 
   const aspect = svgRef.current ? svgRef.current.clientWidth / svgRef.current.clientHeight : 1.4;
   const vw = 800 / view.zoom;
@@ -1455,8 +1496,8 @@ function Inspector({ state, dispatch, sheet, showToast }) {
             <div className="field">
               <label>Position</label>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
-                <input type="number" value={Math.round(c.x)} onChange={(e) => dispatch({ type: 'MOVE_COMPONENT', id: c.id, x: +e.target.value, y: c.y })}/>
-                <input type="number" value={Math.round(c.y)} onChange={(e) => dispatch({ type: 'MOVE_COMPONENT', id: c.id, x: c.x, y: +e.target.value })}/>
+                <input type="number" value={Math.round(c.x)} onChange={(e) => { const v = parseFloat(e.target.value); if (Number.isFinite(v)) dispatch({ type: 'MOVE_COMPONENT', id: c.id, x: v, y: c.y }); }}/>
+                <input type="number" value={Math.round(c.y)} onChange={(e) => { const v = parseFloat(e.target.value); if (Number.isFinite(v)) dispatch({ type: 'MOVE_COMPONENT', id: c.id, x: c.x, y: v }); }}/>
               </div>
             </div>
             <div className="field">
@@ -1581,6 +1622,7 @@ function HistoryView({ state, dispatch, showToast }) {
     } else {
       dispatch({ type: 'SET_DIFF', diff: null });
     }
+    return () => dispatch({ type: 'SET_DIFF', diff: null });
   }, [snapA, snapB, state.activeSheet]);
 
   return (
@@ -1622,20 +1664,20 @@ function HistoryView({ state, dispatch, showToast }) {
   );
 }
 
-function RightPanel({ state, dispatch, sheet, showToast }) {
+function RightPanel({ state, dispatch, sheet, panel, setPanel, showToast }) {
   return (
     <div className="right">
       <div className="panel-tabs">
-        <button className={state.panel === 'inspector' ? 'active' : ''} onClick={() => dispatch({ type: 'SET_PANEL', panel: 'inspector' })}>Inspector</button>
-        <button className={state.panel === 'bom' ? 'active' : ''} onClick={() => dispatch({ type: 'SET_PANEL', panel: 'bom' })}>BOM</button>
-        {state.mode === 'expert' && <button className={state.panel === 'wires' ? 'active' : ''} onClick={() => dispatch({ type: 'SET_PANEL', panel: 'wires' })}>Wires</button>}
-        <button className={state.panel === 'history' ? 'active' : ''} onClick={() => dispatch({ type: 'SET_PANEL', panel: 'history' })}>History</button>
+        <button className={panel === 'inspector' ? 'active' : ''} onClick={() => setPanel('inspector')}>Inspector</button>
+        <button className={panel === 'bom' ? 'active' : ''} onClick={() => setPanel('bom')}>BOM</button>
+        {state.mode === 'expert' && <button className={panel === 'wires' ? 'active' : ''} onClick={() => setPanel('wires')}>Wires</button>}
+        <button className={panel === 'history' ? 'active' : ''} onClick={() => setPanel('history')}>History</button>
       </div>
       <div className="body">
-        {state.panel === 'inspector' && <Inspector state={state} dispatch={dispatch} sheet={sheet} showToast={showToast}/>}
-        {state.panel === 'bom' && <BOMView sheets={state.sheets}/>}
-        {state.panel === 'wires' && state.mode === 'expert' && <WireListView sheet={sheet}/>}
-        {state.panel === 'history' && <HistoryView state={state} dispatch={dispatch} showToast={showToast}/>}
+        {panel === 'inspector' && <Inspector state={state} dispatch={dispatch} sheet={sheet} showToast={showToast}/>}
+        {panel === 'bom' && <BOMView sheets={state.sheets}/>}
+        {panel === 'wires' && state.mode === 'expert' && <WireListView sheet={sheet}/>}
+        {panel === 'history' && <HistoryView state={state} dispatch={dispatch} showToast={showToast}/>}
       </div>
     </div>
   );
@@ -1720,8 +1762,8 @@ function Cursors({ canvasRef, active }) {
       {positions.map(p => (
         <div key={p.name} className="cursor" style={{
           '--cursor-color': p.color,
-          left: rect.left + p.x * rect.width,
-          top: rect.top + p.y * rect.height,
+          left: p.x * rect.width,
+          top: p.y * rect.height,
         }}>
           <svg width="18" height="18" viewBox="0 0 18 18">
             <path d="M 2 1 L 16 8 L 8 9 L 5 16 Z" fill={p.color} stroke="white" strokeWidth="1.2"/>
@@ -1739,6 +1781,7 @@ function App() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [toast, setToast] = useState('');
   const [presence, setPresence] = useState(true);
+  const [panel, setPanel] = useState('inspector');
   const canvasRef = useRef(null);
   const sheet = state.sheets[state.activeSheet];
   const toastTimer = useRef(null);
@@ -1747,6 +1790,10 @@ function App() {
     clearTimeout(toastTimer.current);
     toastTimer.current = setTimeout(() => setToast(''), 1700);
   }, []);
+
+  useEffect(() => {
+    if (state.selectedId) setPanel('inspector');
+  }, [state.selectedId]);
 
   useEffect(() => {
     const onKey = (e) => {
@@ -1854,7 +1901,7 @@ function App() {
         <Cursors canvasRef={canvasRef} active={presence}/>
         <div className={`toast ${toast ? 'show' : ''}`}>{toast}</div>
       </div>
-      <RightPanel state={state} dispatch={dispatch} sheet={sheet} showToast={showToast}/>
+      <RightPanel state={state} dispatch={dispatch} sheet={sheet} panel={panel} setPanel={setPanel} showToast={showToast}/>
       <Palette open={paletteOpen} onClose={() => setPaletteOpen(false)} state={state} dispatch={dispatch} showToast={showToast}/>
     </div>
   );
@@ -1873,7 +1920,13 @@ root.render(<App/>);
     new Function(out)();
   } catch (e) {
     console.error('Voltline boot error:', e);
-    document.getElementById('root').innerHTML = '<pre style="padding:20px;color:#b91c1c;font-family:ui-monospace,monospace;font-size:12px;white-space:pre-wrap">' + (e.stack || e.message) + '</pre>';
+    const safe = (s) => String(s || '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    document.getElementById('root').innerHTML =
+      '<div style="max-width:520px;margin:14vh auto;padding:24px;border:1px solid #e6e6e9;border-radius:12px;font-family:-apple-system,BlinkMacSystemFont,Inter,sans-serif;color:#18181b;line-height:1.55">' +
+        '<div style="display:flex;align-items:center;gap:10px;margin-bottom:10px"><div style="width:18px;height:18px;border-radius:5px;background:linear-gradient(135deg,#6366f1,#818cf8)"></div><h1 style="margin:0;font-size:17px;font-weight:500">Voltline couldn\'t start</h1></div>' +
+        '<p style="margin:0 0 14px;color:#52525b;font-size:14px">The editor failed to load in this browser. This usually means React or one of its scripts was blocked — try a different network, disable script blockers for this page, or open it in a private window.</p>' +
+        '<details style="font-size:12px;color:#71717a"><summary style="cursor:pointer">Technical details</summary><pre style="margin:8px 0 0;padding:10px;background:#f5f5f6;border-radius:6px;font-family:ui-monospace,SF Mono,monospace;font-size:11px;white-space:pre-wrap;color:#52525b">' + safe(e && (e.message || e)) + '</pre></details>' +
+      '</div>';
   }
 })();
 </script>
