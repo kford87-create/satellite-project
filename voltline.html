@@ -1,0 +1,1881 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Voltline — collaborative schematic design</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root {
+    --bg: #fafafa;
+    --panel: #ffffff;
+    --panel-soft: #f5f5f6;
+    --border: #e6e6e9;
+    --border-strong: #d4d4d8;
+    --text: #18181b;
+    --text-mid: #52525b;
+    --text-dim: #71717a;
+    --accent: #5b5bd6;
+    --accent-soft: #ecebff;
+    --hot: #ef4444;
+    --add: #16a34a;
+    --change: #d97706;
+    --grid: #eef0f3;
+    --grid-strong: #e1e4ea;
+  }
+  * { box-sizing: border-box; }
+  html, body, #root { height: 100%; margin: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+    color: var(--text);
+    background: var(--bg);
+    font-size: 13px;
+    line-height: 1.45;
+    -webkit-font-smoothing: antialiased;
+    overflow: hidden;
+  }
+  button {
+    font-family: inherit;
+    font-size: 13px;
+    color: var(--text);
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 5px 10px;
+    cursor: pointer;
+    line-height: 1.2;
+    transition: background .12s, border-color .12s;
+  }
+  button:hover { background: var(--panel-soft); }
+  button:active { transform: translateY(0.5px); }
+  button.primary { background: var(--accent); color: white; border-color: var(--accent); }
+  button.primary:hover { background: #4646c4; }
+  button.ghost { border-color: transparent; background: transparent; }
+  button.ghost:hover { background: var(--panel-soft); }
+  button.icon { padding: 5px 7px; }
+  input[type=text], input[type=search], textarea {
+    font-family: inherit;
+    font-size: 13px;
+    color: var(--text);
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 6px 9px;
+    width: 100%;
+    outline: none;
+    transition: border-color .12s, box-shadow .12s;
+  }
+  input:focus, textarea:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-soft);
+  }
+  select {
+    font-family: inherit;
+    font-size: 13px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 5px 8px;
+    color: var(--text);
+  }
+  .app {
+    height: 100vh;
+    display: grid;
+    grid-template-rows: 44px 1fr;
+    grid-template-columns: 220px 1fr 280px;
+    grid-template-areas:
+      "top top top"
+      "left main right";
+    background: var(--bg);
+  }
+  .topbar {
+    grid-area: top;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 0 14px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+    z-index: 4;
+  }
+  .topbar .brand {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 600;
+    font-size: 14px;
+    letter-spacing: -0.01em;
+  }
+  .brand-dot {
+    width: 14px; height: 14px; border-radius: 4px;
+    background: linear-gradient(135deg, #6366f1, #818cf8);
+  }
+  .topbar .divider { width: 1px; height: 18px; background: var(--border); }
+  .topbar .group { display: flex; align-items: center; gap: 6px; }
+  .topbar .right { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+  .seg {
+    display: inline-flex;
+    background: var(--panel-soft);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 2px;
+  }
+  .seg button {
+    border: none; background: transparent; padding: 4px 9px; border-radius: 5px; color: var(--text-mid);
+  }
+  .seg button.active { background: var(--panel); color: var(--text); box-shadow: 0 1px 2px rgba(0,0,0,0.04); }
+  .left {
+    grid-area: left;
+    background: var(--panel);
+    border-right: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .left .header, .right .header {
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--text-dim);
+    font-weight: 500;
+  }
+  .left .section { padding: 8px 8px 6px; }
+  .left .section + .section { border-top: 1px solid var(--border); }
+  .section-title {
+    padding: 4px 6px;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--text-dim);
+  }
+  .sheet-item {
+    padding: 6px 8px;
+    border-radius: 6px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--text);
+    font-size: 13px;
+  }
+  .sheet-item:hover { background: var(--panel-soft); }
+  .sheet-item.active { background: var(--accent-soft); color: var(--accent); }
+  .sheet-item .count { color: var(--text-dim); font-size: 11px; margin-left: auto; }
+  .lib {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+    padding: 4px 6px 8px;
+  }
+  .lib-item {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 6px 4px 4px;
+    cursor: grab;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    transition: border-color .12s, background .12s;
+    user-select: none;
+  }
+  .lib-item:hover { border-color: var(--accent); background: var(--accent-soft); }
+  .lib-item:active { cursor: grabbing; }
+  .lib-item.placing { border-color: var(--accent); background: var(--accent-soft); }
+  .lib-item svg { width: 100%; height: 36px; }
+  .lib-item .label { font-size: 11px; color: var(--text-mid); margin-top: 2px; }
+  .main {
+    grid-area: main;
+    position: relative;
+    overflow: hidden;
+    background: var(--bg);
+  }
+  .canvas-svg {
+    width: 100%; height: 100%;
+    display: block;
+    background: var(--bg);
+    cursor: default;
+  }
+  .canvas-svg.panning { cursor: grabbing; }
+  .canvas-svg.placing { cursor: crosshair; }
+  .canvas-svg.wiring { cursor: crosshair; }
+  .floating {
+    position: absolute;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    box-shadow: 0 2px 10px rgba(0,0,0,0.04);
+  }
+  .zoom-controls {
+    bottom: 12px;
+    left: 12px;
+    padding: 4px;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .zoom-controls button { padding: 4px 7px; font-size: 12px; }
+  .zoom-controls .pct { padding: 0 8px; color: var(--text-mid); font-size: 12px; min-width: 42px; text-align: center; }
+  .canvas-tabs {
+    top: 10px;
+    left: 50%;
+    transform: translateX(-50%);
+    padding: 3px;
+    display: inline-flex;
+    gap: 2px;
+  }
+  .canvas-tabs button { padding: 4px 12px; font-size: 12px; border: none; background: transparent; border-radius: 6px; color: var(--text-mid); }
+  .canvas-tabs button.active { background: var(--accent-soft); color: var(--accent); }
+  .help-hint {
+    bottom: 12px;
+    right: 12px;
+    padding: 6px 10px;
+    color: var(--text-dim);
+    font-size: 11px;
+    pointer-events: none;
+  }
+  .help-hint kbd {
+    background: var(--panel-soft);
+    border: 1px solid var(--border);
+    border-bottom-width: 2px;
+    border-radius: 4px;
+    padding: 1px 5px;
+    font-family: inherit;
+    font-size: 10px;
+    color: var(--text-mid);
+  }
+  .right {
+    grid-area: right;
+    background: var(--panel);
+    border-left: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .right .body { flex: 1; overflow: auto; }
+  .field { padding: 6px 12px; }
+  .field label {
+    display: block;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--text-dim);
+    margin-bottom: 3px;
+    font-weight: 500;
+  }
+  .field input { font-size: 13px; }
+  .property-row { display: flex; justify-content: space-between; padding: 4px 12px; font-size: 12px; color: var(--text-mid); }
+  .empty-state {
+    padding: 30px 16px;
+    text-align: center;
+    color: var(--text-dim);
+    font-size: 12px;
+  }
+  .empty-state .ico { font-size: 22px; margin-bottom: 6px; opacity: 0.4; }
+  .bom-row, .wire-row {
+    display: grid;
+    grid-template-columns: 60px 1fr 30px;
+    gap: 6px;
+    padding: 6px 12px;
+    align-items: center;
+    border-bottom: 1px solid var(--border);
+    font-size: 12px;
+  }
+  .bom-row:hover, .wire-row:hover { background: var(--panel-soft); }
+  .bom-row .tag { font-family: ui-monospace, "SF Mono", monospace; font-size: 11px; color: var(--text); }
+  .bom-row .desc { color: var(--text-mid); font-size: 12px; line-height: 1.3; }
+  .bom-row .desc .mfg { color: var(--text-dim); font-size: 11px; }
+  .bom-row .qty { text-align: right; font-variant-numeric: tabular-nums; }
+  .wire-row { grid-template-columns: 40px 1fr 1fr; }
+  .wire-row .num { font-family: ui-monospace, monospace; font-size: 11px; color: var(--accent); background: var(--accent-soft); padding: 1px 5px; border-radius: 3px; text-align: center; }
+  .wire-row .end { color: var(--text-mid); font-size: 11px; font-family: ui-monospace, monospace; }
+  .panel-tabs {
+    display: flex;
+    border-bottom: 1px solid var(--border);
+  }
+  .panel-tabs button {
+    flex: 1;
+    border: none;
+    background: transparent;
+    padding: 9px 8px;
+    border-radius: 0;
+    color: var(--text-mid);
+    border-bottom: 2px solid transparent;
+    font-size: 12px;
+  }
+  .panel-tabs button.active { color: var(--text); border-bottom-color: var(--accent); }
+  .modal-backdrop {
+    position: absolute;
+    inset: 0;
+    background: rgba(24, 24, 27, 0.4);
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    z-index: 50;
+    padding-top: 12vh;
+  }
+  .modal {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.18);
+    width: 480px;
+    max-width: 92vw;
+    overflow: hidden;
+  }
+  .palette {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    width: 520px;
+    max-width: 92vw;
+    overflow: hidden;
+    box-shadow: 0 12px 36px rgba(0,0,0,0.18);
+  }
+  .palette input {
+    border: none;
+    border-bottom: 1px solid var(--border);
+    border-radius: 0;
+    padding: 12px 14px;
+    font-size: 14px;
+    box-shadow: none;
+  }
+  .palette-list { max-height: 320px; overflow: auto; padding: 4px 0; }
+  .palette-item {
+    padding: 7px 14px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    cursor: pointer;
+    font-size: 13px;
+  }
+  .palette-item.active { background: var(--accent-soft); color: var(--accent); }
+  .palette-item .kicon { width: 18px; height: 18px; display: flex; align-items: center; justify-content: center; color: var(--text-dim); }
+  .palette-item .meta { margin-left: auto; color: var(--text-dim); font-size: 11px; }
+  .modal-head {
+    padding: 14px 16px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .modal-head h2 { margin: 0; font-size: 15px; font-weight: 500; }
+  .modal-body { padding: 14px 16px; max-height: 60vh; overflow: auto; }
+  .modal-foot { padding: 10px 16px; border-top: 1px solid var(--border); display: flex; justify-content: flex-end; gap: 8px; background: var(--panel-soft); }
+  .snap-row {
+    padding: 9px 12px;
+    border-radius: 6px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    cursor: pointer;
+    border: 1px solid var(--border);
+    margin-bottom: 6px;
+  }
+  .snap-row:hover { background: var(--panel-soft); }
+  .snap-row.sel-a { border-color: var(--accent); background: var(--accent-soft); }
+  .snap-row.sel-b { border-color: var(--add); background: #ecfdf5; }
+  .snap-row .when { color: var(--text-dim); font-size: 11px; margin-left: auto; }
+  .diff-banner {
+    background: var(--accent-soft);
+    color: var(--accent);
+    padding: 6px 14px;
+    font-size: 12px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .diff-banner .legend { display: flex; gap: 12px; }
+  .diff-banner .legend span { display: inline-flex; align-items: center; gap: 4px; color: var(--text-mid); }
+  .diff-banner .legend .swatch { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+  .pill { padding: 1px 7px; border-radius: 99px; font-size: 11px; background: var(--panel-soft); color: var(--text-mid); }
+  .pill.live { background: #ecfdf5; color: #15803d; }
+  .avatar {
+    width: 22px; height: 22px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
+    color: white; font-size: 10px; font-weight: 600;
+  }
+  .cursor {
+    position: absolute; pointer-events: none; z-index: 3; transition: transform 0.4s linear;
+  }
+  .cursor .name {
+    background: var(--cursor-color); color: white; padding: 1px 6px; border-radius: 4px;
+    font-size: 10px; font-weight: 500; transform: translate(8px, 14px); display: inline-block;
+  }
+  .canvas-component .body { transition: filter .12s; }
+  .canvas-component:hover .body { filter: brightness(0.97); }
+  .terminal-dot { cursor: crosshair; }
+  .terminal-dot:hover { fill: var(--accent); }
+  .checker { color: var(--text-dim); font-size: 11px; padding: 6px 12px; }
+  .row-flex { display: flex; align-items: center; gap: 6px; }
+  .danger { color: var(--hot); }
+  .tag-input { font-family: ui-monospace, "SF Mono", monospace; font-weight: 500; }
+  .scroll { overflow: auto; }
+  .toast {
+    position: absolute; bottom: 18px; left: 50%; transform: translateX(-50%);
+    background: var(--text); color: white; padding: 7px 14px; border-radius: 7px;
+    font-size: 12px; z-index: 20; opacity: 0; transition: opacity .25s;
+    box-shadow: 0 4px 14px rgba(0,0,0,0.18); pointer-events: none;
+  }
+  .toast.show { opacity: 1; }
+  textarea { resize: none; min-height: 60px; }
+  .ai-templates { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .ai-templates button { font-size: 11px; padding: 4px 8px; }
+  .key-hint { font-size: 10px; color: var(--text-dim); padding: 0 4px; }
+  .key-hint kbd { background: var(--panel-soft); border: 1px solid var(--border); padding: 0 4px; border-radius: 3px; font-family: inherit; font-size: 10px; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+<script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+<script type="text/jsx-src" id="app-src">
+const { useReducer, useState, useEffect, useRef, useMemo, useCallback, Fragment } = React;
+
+const SYMBOLS = {
+  contactor: {
+    label: 'Contactor', tagPrefix: 'K', w: 60, h: 100,
+    terminals: [
+      { id: 'A1', x: 0,  y: 20, dir: 'L' },
+      { id: 'A2', x: 0,  y: 80, dir: 'L' },
+      { id: '1',  x: 15, y: 0,  dir: 'U' },
+      { id: '2',  x: 15, y: 100,dir: 'D' },
+      { id: '3',  x: 30, y: 0,  dir: 'U' },
+      { id: '4',  x: 30, y: 100,dir: 'D' },
+      { id: '5',  x: 45, y: 0,  dir: 'U' },
+      { id: '6',  x: 45, y: 100,dir: 'D' },
+    ],
+    defaults: { partNumber: 'A9C20842', manufacturer: 'Schneider', rating: '25A 230VAC' },
+    render: (style) => style === 'IEC' ? (
+      <g>
+        <rect x="3" y="20" width="54" height="60" fill="white" stroke="currentColor" strokeWidth="1.2"/>
+        <line x1="3" y1="40" x2="57" y2="42" stroke="currentColor" strokeWidth="1.2"/>
+        <line x1="15" y1="0"  x2="15" y2="20" stroke="currentColor" strokeWidth="1.2"/>
+        <line x1="15" y1="80" x2="15" y2="100" stroke="currentColor" strokeWidth="1.2"/>
+        <line x1="30" y1="0"  x2="30" y2="20" stroke="currentColor" strokeWidth="1.2"/>
+        <line x1="30" y1="80" x2="30" y2="100" stroke="currentColor" strokeWidth="1.2"/>
+        <line x1="45" y1="0"  x2="45" y2="20" stroke="currentColor" strokeWidth="1.2"/>
+        <line x1="45" y1="80" x2="45" y2="100" stroke="currentColor" strokeWidth="1.2"/>
+        <line x1="0"  y1="20" x2="15" y2="20" stroke="currentColor" strokeWidth="1.2"/>
+        <line x1="0"  y1="80" x2="15" y2="80" stroke="currentColor" strokeWidth="1.2"/>
+        <text x="30" y="60" fontSize="11" textAnchor="middle" fill="currentColor">K</text>
+      </g>
+    ) : (
+      <g>
+        <line x1="15" y1="0"  x2="15" y2="42" stroke="currentColor" strokeWidth="1.2"/>
+        <line x1="15" y1="58" x2="15" y2="100" stroke="currentColor" strokeWidth="1.2"/>
+        <line x1="30" y1="0"  x2="30" y2="42" stroke="currentColor" strokeWidth="1.2"/>
+        <line x1="30" y1="58" x2="30" y2="100" stroke="currentColor" strokeWidth="1.2"/>
+        <line x1="45" y1="0"  x2="45" y2="42" stroke="currentColor" strokeWidth="1.2"/>
+        <line x1="45" y1="58" x2="45" y2="100" stroke="currentColor" strokeWidth="1.2"/>
+        <line x1="10" y1="42" x2="20" y2="58" stroke="currentColor" strokeWidth="1.2"/>
+        <line x1="25" y1="42" x2="35" y2="58" stroke="currentColor" strokeWidth="1.2"/>
+        <line x1="40" y1="42" x2="50" y2="58" stroke="currentColor" strokeWidth="1.2"/>
+        <line x1="0"  y1="20" x2="15" y2="20" stroke="currentColor" strokeWidth="1.2"/>
+        <circle cx="15" cy="20" r="2" fill="currentColor"/>
+        <line x1="0"  y1="80" x2="15" y2="80" stroke="currentColor" strokeWidth="1.2"/>
+        <circle cx="15" cy="80" r="2" fill="currentColor"/>
+      </g>
+    ),
+  },
+  relay: {
+    label: 'Relay', tagPrefix: 'K', w: 50, h: 70,
+    terminals: [
+      { id: 'A1', x: 0,  y: 15, dir: 'L' },
+      { id: 'A2', x: 0,  y: 55, dir: 'L' },
+      { id: '13', x: 35, y: 0,  dir: 'U' },
+      { id: '14', x: 35, y: 70, dir: 'D' },
+    ],
+    defaults: { partNumber: 'RXM2LB2P7', manufacturer: 'Schneider', rating: '230VAC' },
+    render: (style) => (
+      <g>
+        <rect x="10" y="15" width="20" height="40" fill="white" stroke="currentColor" strokeWidth="1.2"/>
+        <line x1="0" y1="15" x2="10" y2="15" stroke="currentColor" strokeWidth="1.2"/>
+        <line x1="0" y1="55" x2="10" y2="55" stroke="currentColor" strokeWidth="1.2"/>
+        <line x1="35" y1="0"  x2="35" y2="30" stroke="currentColor" strokeWidth="1.2"/>
+        <line x1="35" y1="40" x2="35" y2="70" stroke="currentColor" strokeWidth="1.2"/>
+        <line x1="30" y1="40" x2="40" y2="30" stroke="currentColor" strokeWidth="1.2"/>
+        <text x="20" y="40" fontSize="9" textAnchor="middle" fill="currentColor">K</text>
+      </g>
+    ),
+  },
+  breaker: {
+    label: 'Circuit breaker', tagPrefix: 'Q', w: 30, h: 90,
+    terminals: [
+      { id: '1', x: 15, y: 0,  dir: 'U' },
+      { id: '2', x: 15, y: 90, dir: 'D' },
+    ],
+    defaults: { partNumber: 'C60N-C16', manufacturer: 'Schneider', rating: '16A C-curve' },
+    render: (style) => style === 'IEC' ? (
+      <g>
+        <line x1="15" y1="0"  x2="15" y2="25" stroke="currentColor" strokeWidth="1.2"/>
+        <line x1="15" y1="65" x2="15" y2="90" stroke="currentColor" strokeWidth="1.2"/>
+        <line x1="15" y1="25" x2="22" y2="65" stroke="currentColor" strokeWidth="1.2"/>
+        <rect x="5" y="35" width="20" height="20" fill="white" stroke="currentColor" strokeWidth="1.2"/>
+        <text x="15" y="49" fontSize="10" textAnchor="middle" fill="currentColor">I&gt;</text>
+      </g>
+    ) : (
+      <g>
+        <line x1="15" y1="0"  x2="15" y2="30" stroke="currentColor" strokeWidth="1.2"/>
+        <line x1="15" y1="60" x2="15" y2="90" stroke="currentColor" strokeWidth="1.2"/>
+        <rect x="2" y="30" width="26" height="30" fill="white" stroke="currentColor" strokeWidth="1.2"/>
+        <text x="15" y="50" fontSize="11" textAnchor="middle" fill="currentColor">CB</text>
+      </g>
+    ),
+  },
+  fuse: {
+    label: 'Fuse', tagPrefix: 'F', w: 30, h: 60,
+    terminals: [
+      { id: '1', x: 15, y: 0,  dir: 'U' },
+      { id: '2', x: 15, y: 60, dir: 'D' },
+    ],
+    defaults: { partNumber: 'DF101', manufacturer: 'Bussmann', rating: '10A 600V' },
+    render: (style) => style === 'IEC' ? (
+      <g>
+        <line x1="15" y1="0"  x2="15" y2="15" stroke="currentColor" strokeWidth="1.2"/>
+        <line x1="15" y1="45" x2="15" y2="60" stroke="currentColor" strokeWidth="1.2"/>
+        <rect x="8" y="15" width="14" height="30" fill="white" stroke="currentColor" strokeWidth="1.2"/>
+      </g>
+    ) : (
+      <g>
+        <line x1="15" y1="0"  x2="15" y2="18" stroke="currentColor" strokeWidth="1.2"/>
+        <line x1="15" y1="42" x2="15" y2="60" stroke="currentColor" strokeWidth="1.2"/>
+        <path d="M 15 18 Q 22 24 15 30 Q 8 36 15 42" fill="none" stroke="currentColor" strokeWidth="1.2"/>
+      </g>
+    ),
+  },
+  terminal: {
+    label: 'Terminal block', tagPrefix: 'X', w: 80, h: 30,
+    terminals: [
+      { id: '1', x: 10, y: 0,  dir: 'U' }, { id: '1', x: 10, y: 30, dir: 'D' },
+      { id: '2', x: 30, y: 0,  dir: 'U' }, { id: '2', x: 30, y: 30, dir: 'D' },
+      { id: '3', x: 50, y: 0,  dir: 'U' }, { id: '3', x: 50, y: 30, dir: 'D' },
+      { id: '4', x: 70, y: 0,  dir: 'U' }, { id: '4', x: 70, y: 30, dir: 'D' },
+    ],
+    defaults: { partNumber: 'UT 4', manufacturer: 'Phoenix', rating: '24A 800V' },
+    render: () => (
+      <g>
+        <rect x="0" y="10" width="80" height="10" fill="white" stroke="currentColor" strokeWidth="1.2"/>
+        {[10,30,50,70].map(x => (
+          <Fragment key={x}>
+            <circle cx={x} cy="10" r="2" fill="currentColor"/>
+            <circle cx={x} cy="20" r="2" fill="currentColor"/>
+            <text x={x} y="28" fontSize="8" textAnchor="middle" fill="currentColor">{x/20+0.5|0}</text>
+          </Fragment>
+        ))}
+      </g>
+    ),
+  },
+  motor: {
+    label: 'Motor (3-phase)', tagPrefix: 'M', w: 60, h: 90,
+    terminals: [
+      { id: 'U', x: 15, y: 0, dir: 'U' },
+      { id: 'V', x: 30, y: 0, dir: 'U' },
+      { id: 'W', x: 45, y: 0, dir: 'U' },
+      { id: 'PE', x: 30, y: 90, dir: 'D' },
+    ],
+    defaults: { partNumber: '—', manufacturer: 'SEW', rating: '1.5kW 400V 3PH' },
+    render: () => (
+      <g>
+        <line x1="15" y1="0" x2="15" y2="25" stroke="currentColor" strokeWidth="1.2"/>
+        <line x1="30" y1="0" x2="30" y2="25" stroke="currentColor" strokeWidth="1.2"/>
+        <line x1="45" y1="0" x2="45" y2="25" stroke="currentColor" strokeWidth="1.2"/>
+        <circle cx="30" cy="55" r="25" fill="white" stroke="currentColor" strokeWidth="1.4"/>
+        <text x="30" y="55" fontSize="16" fontWeight="500" textAnchor="middle" fill="currentColor">M</text>
+        <text x="30" y="68" fontSize="8" textAnchor="middle" fill="currentColor">3~</text>
+        <line x1="30" y1="80" x2="30" y2="90" stroke="currentColor" strokeWidth="1.2"/>
+      </g>
+    ),
+  },
+  pushbutton: {
+    label: 'Push button', tagPrefix: 'S', w: 30, h: 70,
+    terminals: [
+      { id: '13', x: 15, y: 0,  dir: 'U' },
+      { id: '14', x: 15, y: 70, dir: 'D' },
+    ],
+    defaults: { partNumber: 'XB4-BA31', manufacturer: 'Schneider', rating: '230V 6A NO' },
+    render: () => (
+      <g>
+        <line x1="15" y1="0"  x2="15" y2="22" stroke="currentColor" strokeWidth="1.2"/>
+        <line x1="15" y1="48" x2="15" y2="70" stroke="currentColor" strokeWidth="1.2"/>
+        <line x1="6"  y1="22" x2="24" y2="22" stroke="currentColor" strokeWidth="1.2"/>
+        <circle cx="15" cy="22" r="2" fill="currentColor"/>
+        <circle cx="15" cy="48" r="2" fill="currentColor"/>
+        <line x1="15" y1="35" x2="22" y2="32" stroke="currentColor" strokeWidth="1.2"/>
+        <line x1="22" y1="32" x2="22" y2="14" stroke="currentColor" strokeWidth="1.2" strokeDasharray="2,2"/>
+      </g>
+    ),
+  },
+  indicator: {
+    label: 'Indicator light', tagPrefix: 'H', w: 30, h: 60,
+    terminals: [
+      { id: 'X1', x: 15, y: 0,  dir: 'U' },
+      { id: 'X2', x: 15, y: 60, dir: 'D' },
+    ],
+    defaults: { partNumber: 'XB4-BV33', manufacturer: 'Schneider', rating: '24VDC green' },
+    render: () => (
+      <g>
+        <line x1="15" y1="0"  x2="15" y2="15" stroke="currentColor" strokeWidth="1.2"/>
+        <line x1="15" y1="45" x2="15" y2="60" stroke="currentColor" strokeWidth="1.2"/>
+        <circle cx="15" cy="30" r="13" fill="white" stroke="currentColor" strokeWidth="1.2"/>
+        <line x1="7"  y1="22" x2="23" y2="38" stroke="currentColor" strokeWidth="1.1"/>
+        <line x1="7"  y1="38" x2="23" y2="22" stroke="currentColor" strokeWidth="1.1"/>
+      </g>
+    ),
+  },
+  plc: {
+    label: 'PLC I/O', tagPrefix: 'A', w: 90, h: 120,
+    terminals: [
+      { id: 'I0', x: 0,  y: 22, dir: 'L' },
+      { id: 'I1', x: 0,  y: 42, dir: 'L' },
+      { id: 'I2', x: 0,  y: 62, dir: 'L' },
+      { id: 'I3', x: 0,  y: 82, dir: 'L' },
+      { id: 'I4', x: 0,  y: 102,dir: 'L' },
+      { id: 'Q0', x: 90, y: 22, dir: 'R' },
+      { id: 'Q1', x: 90, y: 42, dir: 'R' },
+      { id: 'Q2', x: 90, y: 62, dir: 'R' },
+      { id: 'Q3', x: 90, y: 82, dir: 'R' },
+      { id: 'Q4', x: 90, y: 102,dir: 'R' },
+    ],
+    defaults: { partNumber: 'S7-1200', manufacturer: 'Siemens', rating: '24VDC 14DI/10DO' },
+    render: () => (
+      <g>
+        <rect x="0" y="0" width="90" height="120" fill="white" stroke="currentColor" strokeWidth="1.2"/>
+        <text x="45" y="14" fontSize="10" textAnchor="middle" fill="currentColor">PLC</text>
+        {['I0','I1','I2','I3','I4'].map((id, i) => (
+          <text key={id} x="6" y={25 + i*20} fontSize="8" fill="currentColor">{id}</text>
+        ))}
+        {['Q0','Q1','Q2','Q3','Q4'].map((id, i) => (
+          <text key={id} x="84" y={25 + i*20} fontSize="8" textAnchor="end" fill="currentColor">{id}</text>
+        ))}
+      </g>
+    ),
+  },
+  psu: {
+    label: 'Power supply', tagPrefix: 'G', w: 70, h: 90,
+    terminals: [
+      { id: 'L',  x: 0,  y: 20, dir: 'L' },
+      { id: 'N',  x: 0,  y: 40, dir: 'L' },
+      { id: 'PE', x: 0,  y: 60, dir: 'L' },
+      { id: '+',  x: 70, y: 25, dir: 'R' },
+      { id: '−',  x: 70, y: 55, dir: 'R' },
+    ],
+    defaults: { partNumber: 'QUINT4-PS', manufacturer: 'Phoenix', rating: '230VAC → 24VDC 5A' },
+    render: () => (
+      <g>
+        <rect x="0" y="0" width="70" height="90" fill="white" stroke="currentColor" strokeWidth="1.2"/>
+        <text x="35" y="40" fontSize="10" textAnchor="middle" fill="currentColor">PSU</text>
+        <text x="35" y="55" fontSize="8" textAnchor="middle" fill="currentColor">24V</text>
+      </g>
+    ),
+  },
+  transformer: {
+    label: 'Transformer', tagPrefix: 'T', w: 60, h: 90,
+    terminals: [
+      { id: 'L1', x: 0,  y: 25, dir: 'L' },
+      { id: 'L2', x: 0,  y: 65, dir: 'L' },
+      { id: 'X1', x: 60, y: 25, dir: 'R' },
+      { id: 'X2', x: 60, y: 65, dir: 'R' },
+    ],
+    defaults: { partNumber: 'ABL6TS', manufacturer: 'Schneider', rating: '400VA 230/24V' },
+    render: () => (
+      <g>
+        <line x1="0" y1="25" x2="20" y2="25" stroke="currentColor" strokeWidth="1.2"/>
+        <line x1="0" y1="65" x2="20" y2="65" stroke="currentColor" strokeWidth="1.2"/>
+        <line x1="40" y1="25" x2="60" y2="25" stroke="currentColor" strokeWidth="1.2"/>
+        <line x1="40" y1="65" x2="60" y2="65" stroke="currentColor" strokeWidth="1.2"/>
+        <path d="M 20 25 Q 24 30 20 35 Q 24 40 20 45 Q 24 50 20 55 Q 24 60 20 65" fill="none" stroke="currentColor" strokeWidth="1.2"/>
+        <path d="M 40 25 Q 36 30 40 35 Q 36 40 40 45 Q 36 50 40 55 Q 36 60 40 65" fill="none" stroke="currentColor" strokeWidth="1.2"/>
+        <line x1="30" y1="20" x2="30" y2="70" stroke="currentColor" strokeWidth="0.8"/>
+      </g>
+    ),
+  },
+};
+
+const SIMPLE_MODE_TYPES = ['contactor', 'relay', 'breaker', 'fuse', 'motor', 'pushbutton', 'indicator'];
+
+const TEMPLATES = {
+  'start-stop': {
+    name: 'Start/stop motor with overload',
+    description: '3-wire latching control of a motor via push buttons and overload contact',
+    build: (cx, cy) => {
+      const ox = cx - 110, oy = cy - 80;
+      const c = (type, x, y, tag, props={}) => ({ type, x: ox + x, y: oy + y, tag, properties: { ...SYMBOLS[type].defaults, ...props } });
+      return {
+        components: [
+          c('breaker', 30, 0, '-Q1'),
+          c('pushbutton', 30, 130, '-S0', { rating: '230V 6A NC (Stop)' }),
+          c('pushbutton', 110, 130, '-S1', { rating: '230V 6A NO (Start)' }),
+          c('contactor', 175, 90, '-K1'),
+          c('indicator', 280, 130, '-H1', { rating: '230VAC running' }),
+        ],
+        wireSpecs: [
+          [0, '2', 1, '13'],
+          [1, '14', 2, '13'],
+          [2, '14', 3, 'A1'],
+          [3, 'A2', 4, 'X1'],
+        ],
+      };
+    }
+  },
+  'reversing': {
+    name: 'Reversing contactor circuit',
+    description: 'Forward/reverse motor control with interlocking contactors',
+    build: (cx, cy) => {
+      const ox = cx - 140, oy = cy - 90;
+      const c = (type, x, y, tag, props={}) => ({ type, x: ox + x, y: oy + y, tag, properties: { ...SYMBOLS[type].defaults, ...props } });
+      return {
+        components: [
+          c('breaker', 30, 0, '-Q1'),
+          c('contactor', 80, 60, '-K1', { rating: '25A FWD' }),
+          c('contactor', 180, 60, '-K2', { rating: '25A REV' }),
+          c('motor', 130, 200, '-M1'),
+        ],
+        wireSpecs: [
+          [0, '2', 1, '1'],
+          [0, '2', 2, '1'],
+          [1, '2', 3, 'U'],
+          [2, '2', 3, 'V'],
+        ],
+      };
+    }
+  },
+  '24v-control': {
+    name: '24VDC control bus',
+    description: 'Transformer-fed 24V power supply with breaker protection',
+    build: (cx, cy) => {
+      const ox = cx - 140, oy = cy - 60;
+      const c = (type, x, y, tag, props={}) => ({ type, x: ox + x, y: oy + y, tag, properties: { ...SYMBOLS[type].defaults, ...props } });
+      return {
+        components: [
+          c('breaker', 20, 0, '-Q10'),
+          c('transformer', 70, 30, '-T1'),
+          c('psu', 170, 30, '-G1'),
+          c('terminal', 260, 60, '-X1', { rating: '24V bus' }),
+        ],
+        wireSpecs: [
+          [0, '2', 1, 'L1'],
+          [1, 'X1', 2, 'L'],
+          [2, '+', 3, '1'],
+        ],
+      };
+    }
+  },
+};
+
+const uid = (() => { let n = 1000; return (p = 'id') => `${p}-${++n}`; })();
+
+const initialState = () => {
+  const sheetId = uid('sheet');
+  return {
+    sheets: { [sheetId]: { id: sheetId, name: 'Sheet 1', components: {}, wires: {}, wireCounter: 0 } },
+    sheetOrder: [sheetId],
+    activeSheet: sheetId,
+    selectedId: null,
+    selectedType: null,
+    pendingPlace: null,
+    pendingWire: null,
+    symbolStyle: 'IEC',
+    mode: 'simple',
+    panel: 'inspector',
+    snapshots: [],
+    diff: null,
+  };
+};
+
+function clampPos(v) { return Math.round(v / 5) * 5; }
+
+function reducer(state, action) {
+  switch (action.type) {
+    case 'SELECT': {
+      const { id, kind } = action;
+      return { ...state, selectedId: id, selectedType: kind, panel: id ? 'inspector' : state.panel };
+    }
+    case 'BEGIN_PLACE': {
+      return { ...state, pendingPlace: action.symType, selectedId: null, selectedType: null };
+    }
+    case 'CANCEL_PLACE': {
+      return { ...state, pendingPlace: null };
+    }
+    case 'ADD_COMPONENT': {
+      const { symType, x, y } = action;
+      const sheet = state.sheets[state.activeSheet];
+      const sym = SYMBOLS[symType];
+      const sameKind = Object.values(sheet.components).filter(c => c.symType === symType).length + 1;
+      const id = uid('comp');
+      const comp = {
+        id, symType, x: clampPos(x), y: clampPos(y),
+        tag: `-${sym.tagPrefix}${sameKind}`,
+        properties: { ...sym.defaults },
+      };
+      return {
+        ...state,
+        pendingPlace: action.keepPlacing ? state.pendingPlace : null,
+        selectedId: id, selectedType: 'component',
+        sheets: { ...state.sheets, [sheet.id]: { ...sheet, components: { ...sheet.components, [id]: comp } } },
+      };
+    }
+    case 'MOVE_COMPONENT': {
+      const sheet = state.sheets[state.activeSheet];
+      const c = sheet.components[action.id];
+      if (!c) return state;
+      return {
+        ...state,
+        sheets: { ...state.sheets, [sheet.id]: { ...sheet, components: { ...sheet.components, [action.id]: { ...c, x: clampPos(action.x), y: clampPos(action.y) } } } },
+      };
+    }
+    case 'UPDATE_COMPONENT': {
+      const sheet = state.sheets[state.activeSheet];
+      const c = sheet.components[action.id];
+      if (!c) return state;
+      const next = { ...c, ...action.patch };
+      if (action.patch.properties) next.properties = { ...c.properties, ...action.patch.properties };
+      return {
+        ...state,
+        sheets: { ...state.sheets, [sheet.id]: { ...sheet, components: { ...sheet.components, [action.id]: next } } },
+      };
+    }
+    case 'DELETE_COMPONENT': {
+      const sheet = state.sheets[state.activeSheet];
+      const { [action.id]: _, ...rest } = sheet.components;
+      const wires = Object.fromEntries(
+        Object.entries(sheet.wires).filter(([_k, w]) => w.from.compId !== action.id && w.to.compId !== action.id)
+      );
+      return {
+        ...state,
+        selectedId: state.selectedId === action.id ? null : state.selectedId,
+        sheets: { ...state.sheets, [sheet.id]: { ...sheet, components: rest, wires } },
+      };
+    }
+    case 'DUPLICATE_COMPONENT': {
+      const sheet = state.sheets[state.activeSheet];
+      const c = sheet.components[action.id];
+      if (!c) return state;
+      const sym = SYMBOLS[c.symType];
+      const sameKind = Object.values(sheet.components).filter(x => x.symType === c.symType).length + 1;
+      const id = uid('comp');
+      const copy = { ...c, id, x: c.x + 30, y: c.y + 30, tag: `-${sym.tagPrefix}${sameKind}` };
+      return {
+        ...state,
+        selectedId: id, selectedType: 'component',
+        sheets: { ...state.sheets, [sheet.id]: { ...sheet, components: { ...sheet.components, [id]: copy } } },
+      };
+    }
+    case 'BEGIN_WIRE': {
+      return { ...state, pendingWire: { from: action.from, mouseX: action.x, mouseY: action.y } };
+    }
+    case 'MOVE_WIRE_CURSOR': {
+      if (!state.pendingWire) return state;
+      return { ...state, pendingWire: { ...state.pendingWire, mouseX: action.x, mouseY: action.y } };
+    }
+    case 'CANCEL_WIRE': {
+      return { ...state, pendingWire: null };
+    }
+    case 'FINISH_WIRE': {
+      if (!state.pendingWire) return state;
+      const sheet = state.sheets[state.activeSheet];
+      if (state.pendingWire.from.compId === action.to.compId && state.pendingWire.from.termIdx === action.to.termIdx) {
+        return { ...state, pendingWire: null };
+      }
+      const id = uid('wire');
+      const number = sheet.wireCounter + 1;
+      const wire = { id, number, from: state.pendingWire.from, to: action.to };
+      return {
+        ...state,
+        pendingWire: null,
+        selectedId: id, selectedType: 'wire',
+        sheets: { ...state.sheets, [sheet.id]: { ...sheet, wires: { ...sheet.wires, [id]: wire }, wireCounter: number } },
+      };
+    }
+    case 'DELETE_WIRE': {
+      const sheet = state.sheets[state.activeSheet];
+      const { [action.id]: _, ...rest } = sheet.wires;
+      return {
+        ...state,
+        selectedId: state.selectedId === action.id ? null : state.selectedId,
+        sheets: { ...state.sheets, [sheet.id]: { ...sheet, wires: rest } },
+      };
+    }
+    case 'ADD_SHEET': {
+      const id = uid('sheet');
+      const name = `Sheet ${state.sheetOrder.length + 1}`;
+      return {
+        ...state,
+        sheets: { ...state.sheets, [id]: { id, name, components: {}, wires: {}, wireCounter: 0 } },
+        sheetOrder: [...state.sheetOrder, id],
+        activeSheet: id, selectedId: null, selectedType: null, diff: null,
+      };
+    }
+    case 'SWITCH_SHEET': {
+      return { ...state, activeSheet: action.id, selectedId: null, selectedType: null, diff: null };
+    }
+    case 'RENAME_SHEET': {
+      const sheet = state.sheets[action.id];
+      return { ...state, sheets: { ...state.sheets, [action.id]: { ...sheet, name: action.name } } };
+    }
+    case 'DELETE_SHEET': {
+      if (state.sheetOrder.length === 1) return state;
+      const { [action.id]: _, ...rest } = state.sheets;
+      const order = state.sheetOrder.filter(s => s !== action.id);
+      return { ...state, sheets: rest, sheetOrder: order, activeSheet: order[0], selectedId: null, selectedType: null };
+    }
+    case 'SET_STYLE': return { ...state, symbolStyle: action.style };
+    case 'SET_MODE':  return { ...state, mode: action.mode };
+    case 'SET_PANEL': return { ...state, panel: action.panel };
+    case 'TAKE_SNAPSHOT': {
+      const snap = {
+        id: uid('snap'),
+        name: action.name || `Snapshot ${state.snapshots.length + 1}`,
+        when: new Date().toLocaleString(),
+        sheets: JSON.parse(JSON.stringify(state.sheets)),
+        sheetOrder: [...state.sheetOrder],
+      };
+      return { ...state, snapshots: [snap, ...state.snapshots] };
+    }
+    case 'SET_DIFF': {
+      return { ...state, diff: action.diff };
+    }
+    case 'INSERT_TEMPLATE': {
+      const sheet = state.sheets[state.activeSheet];
+      const sym = SYMBOLS;
+      const out = action.tpl.build(action.cx, action.cy);
+      const newComps = {};
+      const indexMap = {};
+      out.components.forEach((c, idx) => {
+        const id = uid('comp');
+        indexMap[idx] = id;
+        newComps[id] = { id, symType: c.type, x: clampPos(c.x), y: clampPos(c.y), tag: c.tag, properties: c.properties };
+      });
+      const newWires = {};
+      let wireCounter = sheet.wireCounter;
+      out.wireSpecs.forEach(([fi, ft, ti, tt]) => {
+        const fromComp = newComps[indexMap[fi]];
+        const toComp = newComps[indexMap[ti]];
+        const fromTermIdx = sym[fromComp.symType].terminals.findIndex(t => t.id === ft);
+        const toTermIdx = sym[toComp.symType].terminals.findIndex(t => t.id === tt);
+        if (fromTermIdx < 0 || toTermIdx < 0) return;
+        const id = uid('wire');
+        wireCounter += 1;
+        newWires[id] = { id, number: wireCounter, from: { compId: fromComp.id, termIdx: fromTermIdx }, to: { compId: toComp.id, termIdx: toTermIdx } };
+      });
+      return {
+        ...state,
+        sheets: { ...state.sheets, [sheet.id]: { ...sheet,
+          components: { ...sheet.components, ...newComps },
+          wires: { ...sheet.wires, ...newWires },
+          wireCounter,
+        } },
+      };
+    }
+    default: return state;
+  }
+}
+
+function withHistory(state) { return state; }
+
+function useUndoableReducer(reducer, init) {
+  const [state, dispatch] = useReducer((s, a) => {
+    if (a.type === 'UNDO') {
+      const past = s.past;
+      if (past.length === 0) return s;
+      const previous = past[past.length - 1];
+      return { past: past.slice(0, -1), present: previous, future: [s.present, ...s.future] };
+    }
+    if (a.type === 'REDO') {
+      const future = s.future;
+      if (future.length === 0) return s;
+      const next = future[0];
+      return { past: [...s.past, s.present], present: next, future: future.slice(1) };
+    }
+    const next = reducer(s.present, a);
+    if (next === s.present) return s;
+    const recordable = !['SELECT','MOVE_WIRE_CURSOR','BEGIN_WIRE','CANCEL_WIRE','BEGIN_PLACE','CANCEL_PLACE','SET_PANEL','SET_DIFF'].includes(a.type);
+    if (!recordable) return { ...s, present: next };
+    return { past: [...s.past, s.present].slice(-50), present: next, future: [] };
+  }, { past: [], present: init, future: [] });
+  return [state.present, dispatch, { canUndo: state.past.length > 0, canRedo: state.future.length > 0 }];
+}
+
+function terminalAbs(comp, idx) {
+  const sym = SYMBOLS[comp.symType];
+  const t = sym.terminals[idx];
+  return { x: comp.x + t.x, y: comp.y + t.y, dir: t.dir };
+}
+
+function routeWire(a, b) {
+  const offset = (t, len) => {
+    if (t.dir === 'L') return { x: t.x - len, y: t.y };
+    if (t.dir === 'R') return { x: t.x + len, y: t.y };
+    if (t.dir === 'U') return { x: t.x, y: t.y - len };
+    return { x: t.x, y: t.y + len };
+  };
+  const a1 = offset(a, 10);
+  const b1 = offset(b, 10);
+  const pts = [{ x: a.x, y: a.y }, a1];
+  if (a.dir === 'L' || a.dir === 'R') {
+    pts.push({ x: b1.x, y: a1.y });
+    pts.push(b1);
+  } else {
+    pts.push({ x: a1.x, y: b1.y });
+    pts.push(b1);
+  }
+  pts.push({ x: b.x, y: b.y });
+  return pts;
+}
+
+function pointsToPath(pts) {
+  if (pts.length === 0) return '';
+  return 'M ' + pts.map(p => `${p.x} ${p.y}`).join(' L ');
+}
+
+function CanvasGrid({ vx, vy, vw, vh }) {
+  const step = 20;
+  const startX = Math.floor(vx / step) * step;
+  const startY = Math.floor(vy / step) * step;
+  const endX = vx + vw;
+  const endY = vy + vh;
+  const lines = [];
+  for (let x = startX; x <= endX; x += step) {
+    const major = x % 100 === 0;
+    lines.push(<line key={`x${x}`} x1={x} y1={vy} x2={x} y2={endY} stroke={major ? 'var(--grid-strong)' : 'var(--grid)'} strokeWidth={major ? 1 : 0.5} vectorEffect="non-scaling-stroke"/>);
+  }
+  for (let y = startY; y <= endY; y += step) {
+    const major = y % 100 === 0;
+    lines.push(<line key={`y${y}`} x1={vx} y1={y} x2={endX} y2={y} stroke={major ? 'var(--grid-strong)' : 'var(--grid)'} strokeWidth={major ? 1 : 0.5} vectorEffect="non-scaling-stroke"/>);
+  }
+  return <g>{lines}</g>;
+}
+
+function ComponentNode({ comp, sym, style, selected, dimmed, ghostState, wireOriginIdx, onMouseDown, onTerminalDown, onTerminalUp, onClick }) {
+  const stroke = dimmed ? 'rgba(24,24,27,0.28)' :
+                 ghostState === 'added' ? '#16a34a' :
+                 ghostState === 'removed' ? '#ef4444' :
+                 ghostState === 'changed' ? '#d97706' :
+                 selected ? 'var(--accent)' : 'var(--text)';
+  return (
+    <g className="canvas-component" transform={`translate(${comp.x},${comp.y})`} style={{ color: stroke }}>
+      <rect className="hit"
+        x={-4} y={-4} width={sym.w + 8} height={sym.h + 8}
+        fill="transparent" stroke="none"
+        onMouseDown={(e) => onMouseDown(e, comp.id)}
+        onClick={(e) => { e.stopPropagation(); onClick && onClick(comp.id); }}
+      />
+      <g className="body">{sym.render(style)}</g>
+      {selected && (
+        <rect x={-2} y={-2} width={sym.w + 4} height={sym.h + 4}
+          fill="none" stroke="var(--accent)" strokeWidth={1} strokeDasharray="3,3"
+          vectorEffect="non-scaling-stroke" pointerEvents="none"/>
+      )}
+      <text x={sym.w + 8} y={10} fontSize="11" fontWeight="500" fill={stroke}>{comp.tag}</text>
+      {sym.terminals.map((t, i) => (
+        <g key={i}>
+          <circle cx={t.x} cy={t.y} r={4.5} fill="transparent"
+            className="terminal-dot"
+            onMouseDown={(e) => { e.stopPropagation(); onTerminalDown(e, comp.id, i); }}
+            onMouseUp={(e) => { e.stopPropagation(); onTerminalUp(e, comp.id, i); }}
+          />
+          <circle cx={t.x} cy={t.y} r={2.2}
+            fill={wireOriginIdx === i ? 'var(--accent)' : stroke}
+            pointerEvents="none"/>
+          <text x={t.x + (t.dir === 'L' ? -7 : t.dir === 'R' ? 7 : 0)}
+                y={t.y + (t.dir === 'U' ? -5 : t.dir === 'D' ? 11 : 3)}
+                textAnchor={t.dir === 'L' ? 'end' : t.dir === 'R' ? 'start' : 'middle'}
+                fontSize="8" fill="var(--text-dim)" pointerEvents="none">
+            {t.id}
+          </text>
+        </g>
+      ))}
+    </g>
+  );
+}
+
+function WirePath({ wire, sheet, selected, dimmed, ghostState, onClick }) {
+  const a = sheet.components[wire.from.compId];
+  const b = sheet.components[wire.to.compId];
+  if (!a || !b) return null;
+  const at = terminalAbs(a, wire.from.termIdx);
+  const bt = terminalAbs(b, wire.to.termIdx);
+  const pts = routeWire(at, bt);
+  const path = pointsToPath(pts);
+  const stroke = dimmed ? 'rgba(24,24,27,0.18)' :
+                 ghostState === 'added' ? '#16a34a' :
+                 ghostState === 'removed' ? '#ef4444' :
+                 selected ? 'var(--accent)' : 'var(--text)';
+  const sw = selected ? 1.6 : 1.1;
+  const mid = pts[Math.floor(pts.length / 2)];
+  const numPos = pts.length >= 3 ? pts[Math.floor(pts.length / 2)] : { x: (at.x + bt.x) / 2, y: (at.y + bt.y) / 2 };
+  return (
+    <g onClick={(e) => { e.stopPropagation(); onClick && onClick(wire.id); }} style={{ cursor: 'pointer' }}>
+      <path d={path} fill="none" stroke="transparent" strokeWidth={8} vectorEffect="non-scaling-stroke" />
+      <path d={path} fill="none" stroke={stroke} strokeWidth={sw}
+        strokeLinecap="round" strokeLinejoin="round"
+        vectorEffect="non-scaling-stroke"
+        strokeDasharray={ghostState === 'removed' ? '5,3' : undefined}
+      />
+      <g transform={`translate(${numPos.x},${numPos.y - 6})`}>
+        <rect x={-9} y={-7} width={18} height={11} rx={3}
+          fill="var(--panel)" stroke={stroke} strokeWidth={0.6} vectorEffect="non-scaling-stroke"/>
+        <text x={0} y={1.5} fontSize="8" textAnchor="middle" fill={stroke} fontFamily="ui-monospace, monospace">{wire.number}</text>
+      </g>
+    </g>
+  );
+}
+
+function ghostStateFor(diff, kind, id) {
+  if (!diff) return null;
+  if (diff[kind].added.has(id)) return 'added';
+  if (diff[kind].removed.has(id)) return 'removed';
+  if (diff[kind].changed.has(id)) return 'changed';
+  return null;
+}
+
+function computeDiff(snapA, snapB, sheetId) {
+  const A = snapA?.sheets[sheetId];
+  const B = snapB?.sheets[sheetId];
+  const result = {
+    components: { added: new Set(), removed: new Set(), changed: new Set(), all: new Set() },
+    wires: { added: new Set(), removed: new Set(), all: new Set() },
+  };
+  const aComps = A?.components || {};
+  const bComps = B?.components || {};
+  const aWires = A?.wires || {};
+  const bWires = B?.wires || {};
+  Object.keys(bComps).forEach(id => {
+    result.components.all.add(id);
+    if (!aComps[id]) result.components.added.add(id);
+    else if (JSON.stringify(aComps[id]) !== JSON.stringify(bComps[id])) result.components.changed.add(id);
+  });
+  Object.keys(aComps).forEach(id => {
+    if (!bComps[id]) { result.components.removed.add(id); result.components.all.add(id); }
+  });
+  Object.keys(bWires).forEach(id => {
+    result.wires.all.add(id);
+    if (!aWires[id]) result.wires.added.add(id);
+  });
+  Object.keys(aWires).forEach(id => {
+    if (!bWires[id]) { result.wires.removed.add(id); result.wires.all.add(id); }
+  });
+  return result;
+}
+
+function Canvas({ state, dispatch, view, setView, showToast }) {
+  const svgRef = useRef(null);
+  const [drag, setDrag] = useState(null);
+  const [pan, setPan] = useState(false);
+  const sheet = state.sheets[state.activeSheet];
+
+  const screenToSvg = (e) => {
+    const svg = svgRef.current;
+    if (!svg) return { x: 0, y: 0 };
+    const pt = svg.createSVGPoint();
+    pt.x = e.clientX;
+    pt.y = e.clientY;
+    const m = svg.getScreenCTM();
+    if (!m) return { x: 0, y: 0 };
+    const lp = pt.matrixTransform(m.inverse());
+    return { x: lp.x, y: lp.y };
+  };
+
+  const onWheel = (e) => {
+    e.preventDefault();
+    const { x, y } = screenToSvg(e);
+    const factor = Math.exp(-e.deltaY * 0.0015);
+    const newZoom = Math.min(3, Math.max(0.25, view.zoom * factor));
+    const nx = x - (x - view.x) * (view.zoom / newZoom);
+    const ny = y - (y - view.y) * (view.zoom / newZoom);
+    setView({ x: nx, y: ny, zoom: newZoom });
+  };
+
+  const onBgMouseDown = (e) => {
+    if (e.button === 1 || (e.button === 0 && (e.altKey || e.metaKey))) {
+      setPan({ startX: e.clientX, startY: e.clientY, vx: view.x, vy: view.y });
+      e.preventDefault();
+      return;
+    }
+    if (state.pendingPlace) {
+      const { x, y } = screenToSvg(e);
+      dispatch({ type: 'ADD_COMPONENT', symType: state.pendingPlace, x: x - SYMBOLS[state.pendingPlace].w / 2, y: y - SYMBOLS[state.pendingPlace].h / 2, keepPlacing: e.shiftKey });
+      showToast(`Placed ${SYMBOLS[state.pendingPlace].label}`);
+      return;
+    }
+    if (state.pendingWire) {
+      dispatch({ type: 'CANCEL_WIRE' });
+      return;
+    }
+    dispatch({ type: 'SELECT', id: null, kind: null });
+  };
+
+  const onMouseMove = (e) => {
+    if (pan) {
+      const dx = (e.clientX - pan.startX) / view.zoom;
+      const dy = (e.clientY - pan.startY) / view.zoom;
+      setView({ ...view, x: pan.vx - dx, y: pan.vy - dy });
+      return;
+    }
+    if (drag) {
+      const { x, y } = screenToSvg(e);
+      dispatch({ type: 'MOVE_COMPONENT', id: drag.id, x: x - drag.offsetX, y: y - drag.offsetY });
+      return;
+    }
+    if (state.pendingWire) {
+      const { x, y } = screenToSvg(e);
+      dispatch({ type: 'MOVE_WIRE_CURSOR', x, y });
+    }
+  };
+
+  const onMouseUp = () => {
+    setPan(false);
+    setDrag(null);
+  };
+
+  const onCompMouseDown = (e, id) => {
+    if (e.button !== 0) return;
+    if (state.pendingPlace) return;
+    if (state.pendingWire) { dispatch({ type: 'CANCEL_WIRE' }); return; }
+    if (e.altKey || e.metaKey) return;
+    const { x, y } = screenToSvg(e);
+    const c = sheet.components[id];
+    dispatch({ type: 'SELECT', id, kind: 'component' });
+    setDrag({ id, offsetX: x - c.x, offsetY: y - c.y });
+    e.stopPropagation();
+  };
+
+  const onTerminalDown = (e, compId, termIdx) => {
+    if (e.button !== 0) return;
+    const { x, y } = screenToSvg(e);
+    if (state.pendingWire) {
+      dispatch({ type: 'FINISH_WIRE', to: { compId, termIdx } });
+      showToast('Wire connected');
+    } else {
+      dispatch({ type: 'BEGIN_WIRE', from: { compId, termIdx }, x, y });
+      showToast('Click another terminal to complete · Esc to cancel');
+    }
+  };
+
+  const onTerminalUp = (e, compId, termIdx) => {
+    if (!state.pendingWire) return;
+    if (state.pendingWire.from.compId === compId && state.pendingWire.from.termIdx === termIdx) return;
+    dispatch({ type: 'FINISH_WIRE', to: { compId, termIdx } });
+    showToast('Wire connected');
+  };
+
+  const aspect = svgRef.current ? svgRef.current.clientWidth / svgRef.current.clientHeight : 1.4;
+  const vw = 800 / view.zoom;
+  const vh = vw / aspect;
+  const viewBox = `${view.x} ${view.y} ${vw} ${vh}`;
+
+  const renderSheetId = state.diff ? state.activeSheet : state.activeSheet;
+  const baseSheet = state.diff ? state.diff.snapB.sheets[renderSheetId] || sheet : sheet;
+  const pendingWireGhost = state.pendingWire && (() => {
+    const a = sheet.components[state.pendingWire.from.compId];
+    if (!a) return null;
+    const at = terminalAbs(a, state.pendingWire.from.termIdx);
+    const bt = { x: state.pendingWire.mouseX, y: state.pendingWire.mouseY, dir: at.dir === 'L' ? 'R' : at.dir === 'R' ? 'L' : at.dir === 'U' ? 'D' : 'U' };
+    const pts = routeWire(at, bt);
+    return pointsToPath(pts);
+  })();
+
+  return (
+    <svg ref={svgRef}
+      className={`canvas-svg ${pan ? 'panning' : ''} ${state.pendingPlace ? 'placing' : ''} ${state.pendingWire ? 'wiring' : ''}`}
+      viewBox={viewBox}
+      preserveAspectRatio="xMidYMid meet"
+      onWheel={onWheel}
+      onMouseDown={onBgMouseDown}
+      onMouseMove={onMouseMove}
+      onMouseUp={onMouseUp}
+      onMouseLeave={onMouseUp}
+      onContextMenu={(e) => e.preventDefault()}
+    >
+      <CanvasGrid vx={view.x} vy={view.y} vw={vw} vh={vh}/>
+      {state.diff && (() => {
+        const snapA = state.diff.snapA;
+        const sheetA = snapA?.sheets[renderSheetId];
+        if (!sheetA) return null;
+        return Object.values(sheetA.components).filter(c => state.diff.result.components.removed.has(c.id)).map(c => (
+          <ComponentNode key={`old-${c.id}`} comp={c} sym={SYMBOLS[c.symType]} style={state.symbolStyle}
+            selected={false} dimmed={false} ghostState="removed"
+            onMouseDown={() => {}} onTerminalDown={() => {}} onTerminalUp={() => {}}
+          />
+        ));
+      })()}
+      {state.diff && (() => {
+        const sheetA = state.diff.snapA?.sheets[renderSheetId];
+        if (!sheetA) return null;
+        return Object.values(sheetA.wires).filter(w => state.diff.result.wires.removed.has(w.id)).map(w => (
+          <WirePath key={`oldw-${w.id}`} wire={w} sheet={sheetA} selected={false} dimmed={false} ghostState="removed" onClick={() => {}}/>
+        ));
+      })()}
+      {Object.values(baseSheet.wires).map(w => (
+        <WirePath key={w.id} wire={w} sheet={baseSheet}
+          selected={!state.diff && state.selectedId === w.id}
+          dimmed={state.pendingPlace || state.pendingWire}
+          ghostState={ghostStateFor(state.diff?.result, 'wires', w.id)}
+          onClick={(id) => dispatch({ type: 'SELECT', id, kind: 'wire' })}
+        />
+      ))}
+      {pendingWireGhost && (
+        <path d={pendingWireGhost} fill="none" stroke="var(--accent)" strokeWidth={1.2}
+          strokeDasharray="4,3" vectorEffect="non-scaling-stroke"/>
+      )}
+      {Object.values(baseSheet.components).map(c => (
+        <ComponentNode key={c.id} comp={c} sym={SYMBOLS[c.symType]} style={state.symbolStyle}
+          selected={!state.diff && state.selectedId === c.id}
+          dimmed={state.pendingPlace}
+          ghostState={ghostStateFor(state.diff?.result, 'components', c.id)}
+          wireOriginIdx={state.pendingWire?.from.compId === c.id ? state.pendingWire.from.termIdx : null}
+          onMouseDown={onCompMouseDown}
+          onTerminalDown={onTerminalDown}
+          onTerminalUp={onTerminalUp}
+          onClick={(id) => dispatch({ type: 'SELECT', id, kind: 'component' })}
+        />
+      ))}
+    </svg>
+  );
+}
+
+function LeftPanel({ state, dispatch, showToast }) {
+  const types = state.mode === 'simple'
+    ? SIMPLE_MODE_TYPES
+    : Object.keys(SYMBOLS);
+  return (
+    <div className="left">
+      <div className="header">
+        <span>Project</span>
+        <button className="icon ghost" title="New sheet" onClick={() => dispatch({ type: 'ADD_SHEET' })}>＋</button>
+      </div>
+      <div className="section">
+        <div style={{ padding: '0 4px' }}>
+          {state.sheetOrder.map((sid) => {
+            const s = state.sheets[sid];
+            const compCount = Object.keys(s.components).length;
+            return (
+              <div key={sid}
+                className={`sheet-item ${state.activeSheet === sid ? 'active' : ''}`}
+                onClick={() => dispatch({ type: 'SWITCH_SHEET', id: sid })}
+                onDoubleClick={() => {
+                  const name = prompt('Sheet name', s.name);
+                  if (name) dispatch({ type: 'RENAME_SHEET', id: sid, name });
+                }}
+              >
+                <span style={{ width: 12, height: 12, border: '1px solid var(--border-strong)', borderRadius: 2, display: 'inline-block', background: 'white' }}/>
+                <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{s.name}</span>
+                <span className="count">{compCount}</span>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+      <div className="section" style={{ flex: 1, overflow: 'auto', minHeight: 0 }}>
+        <div className="section-title">Components</div>
+        <div className="lib">
+          {types.map(k => {
+            const sym = SYMBOLS[k];
+            const scale = Math.min(34 / sym.w, 34 / sym.h);
+            return (
+              <div key={k}
+                className={`lib-item ${state.pendingPlace === k ? 'placing' : ''}`}
+                onClick={() => {
+                  if (state.pendingPlace === k) dispatch({ type: 'CANCEL_PLACE' });
+                  else { dispatch({ type: 'BEGIN_PLACE', symType: k }); showToast(`Click on canvas to place ${sym.label}`); }
+                }}
+              >
+                <svg viewBox={`-4 -4 ${sym.w + 8} ${sym.h + 8}`} style={{ color: 'var(--text)' }}>
+                  {sym.render(state.symbolStyle)}
+                </svg>
+                <div className="label">{sym.label}</div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+      {state.mode === 'expert' && (
+        <div className="section">
+          <div className="section-title">Generate with AI</div>
+          <div style={{ padding: '0 6px 8px' }}>
+            <textarea placeholder="Describe a circuit: '3-wire start/stop with overload', '24V control bus'" id="ai-prompt"></textarea>
+            <div className="ai-templates">
+              {Object.entries(TEMPLATES).map(([k, t]) => (
+                <button key={k} onClick={() => {
+                  dispatch({ type: 'INSERT_TEMPLATE', tpl: t, cx: 200, cy: 200 });
+                  showToast(`Inserted: ${t.name}`);
+                }}>{t.name}</button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Inspector({ state, dispatch, sheet, showToast }) {
+  if (!state.selectedId) {
+    return (
+      <div className="empty-state">
+        <div className="ico">⌗</div>
+        Select something to edit.<br/>
+        <span style={{ fontSize: 11 }}>Click a part on the canvas or pick one from the library on the left.</span>
+      </div>
+    );
+  }
+  if (state.selectedType === 'component') {
+    const c = sheet.components[state.selectedId];
+    if (!c) return null;
+    const sym = SYMBOLS[c.symType];
+    return (
+      <div>
+        <div className="field">
+          <label>Tag</label>
+          <input className="tag-input" value={c.tag} onChange={(e) => dispatch({ type: 'UPDATE_COMPONENT', id: c.id, patch: { tag: e.target.value } })}/>
+        </div>
+        <div className="field">
+          <label>Type</label>
+          <div style={{ fontSize: 13 }}>{sym.label}</div>
+        </div>
+        <div className="field">
+          <label>Part number</label>
+          <input value={c.properties.partNumber} onChange={(e) => dispatch({ type: 'UPDATE_COMPONENT', id: c.id, patch: { properties: { partNumber: e.target.value } } })}/>
+        </div>
+        <div className="field">
+          <label>Manufacturer</label>
+          <input value={c.properties.manufacturer} onChange={(e) => dispatch({ type: 'UPDATE_COMPONENT', id: c.id, patch: { properties: { manufacturer: e.target.value } } })}/>
+        </div>
+        <div className="field">
+          <label>Rating</label>
+          <input value={c.properties.rating} onChange={(e) => dispatch({ type: 'UPDATE_COMPONENT', id: c.id, patch: { properties: { rating: e.target.value } } })}/>
+        </div>
+        {state.mode === 'expert' && (
+          <>
+            <div className="field">
+              <label>Position</label>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
+                <input type="number" value={Math.round(c.x)} onChange={(e) => dispatch({ type: 'MOVE_COMPONENT', id: c.id, x: +e.target.value, y: c.y })}/>
+                <input type="number" value={Math.round(c.y)} onChange={(e) => dispatch({ type: 'MOVE_COMPONENT', id: c.id, x: c.x, y: +e.target.value })}/>
+              </div>
+            </div>
+            <div className="field">
+              <label>Terminals</label>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 4, fontSize: 11, color: 'var(--text-mid)' }}>
+                {sym.terminals.map((t, i) => (
+                  <span key={i} style={{ background: 'var(--panel-soft)', padding: '2px 6px', borderRadius: 4, fontFamily: 'ui-monospace, monospace' }}>{t.id}</span>
+                ))}
+              </div>
+            </div>
+          </>
+        )}
+        <div className="field" style={{ display: 'flex', gap: 6 }}>
+          <button onClick={() => { dispatch({ type: 'DUPLICATE_COMPONENT', id: c.id }); showToast('Duplicated'); }}>Duplicate</button>
+          <button onClick={() => { dispatch({ type: 'DELETE_COMPONENT', id: c.id }); showToast('Deleted'); }} className="danger">Delete</button>
+        </div>
+      </div>
+    );
+  }
+  if (state.selectedType === 'wire') {
+    const w = sheet.wires[state.selectedId];
+    if (!w) return null;
+    const from = sheet.components[w.from.compId];
+    const to = sheet.components[w.to.compId];
+    const fromT = SYMBOLS[from.symType].terminals[w.from.termIdx];
+    const toT = SYMBOLS[to.symType].terminals[w.to.termIdx];
+    return (
+      <div>
+        <div className="field">
+          <label>Wire number</label>
+          <input value={w.number} readOnly style={{ fontFamily: 'ui-monospace, monospace' }}/>
+        </div>
+        <div className="field">
+          <label>From</label>
+          <div style={{ fontSize: 13, fontFamily: 'ui-monospace, monospace' }}>{from.tag} : {fromT.id}</div>
+        </div>
+        <div className="field">
+          <label>To</label>
+          <div style={{ fontSize: 13, fontFamily: 'ui-monospace, monospace' }}>{to.tag} : {toT.id}</div>
+        </div>
+        <div className="field">
+          <button onClick={() => { dispatch({ type: 'DELETE_WIRE', id: w.id }); showToast('Wire deleted'); }} className="danger">Delete wire</button>
+        </div>
+      </div>
+    );
+  }
+  return null;
+}
+
+function BOMView({ sheets }) {
+  const rows = useMemo(() => {
+    const map = new Map();
+    Object.values(sheets).forEach(s => {
+      Object.values(s.components).forEach(c => {
+        const sym = SYMBOLS[c.symType];
+        const key = `${c.properties.partNumber}|${c.properties.manufacturer}`;
+        if (!map.has(key)) map.set(key, {
+          partNumber: c.properties.partNumber,
+          manufacturer: c.properties.manufacturer,
+          rating: c.properties.rating,
+          label: sym.label,
+          tags: [],
+        });
+        map.get(key).tags.push(c.tag);
+      });
+    });
+    return [...map.values()].sort((a, b) => a.label.localeCompare(b.label));
+  }, [sheets]);
+  if (rows.length === 0) {
+    return <div className="empty-state"><div className="ico">≡</div>Add components on the canvas — they'll appear here.</div>;
+  }
+  return (
+    <div style={{ paddingBottom: 8 }}>
+      <div className="checker">Live count — updates with every change.</div>
+      {rows.map((r, i) => (
+        <div key={i} className="bom-row">
+          <div className="tag">{r.tags.sort().join(', ')}</div>
+          <div className="desc">
+            {r.label}<br/>
+            <span className="mfg">{r.manufacturer} · {r.partNumber} · {r.rating}</span>
+          </div>
+          <div className="qty">{r.tags.length}</div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function WireListView({ sheet }) {
+  const wires = Object.values(sheet.wires);
+  if (wires.length === 0) {
+    return <div className="empty-state"><div className="ico">⇆</div>Connect two terminals to draw your first wire.</div>;
+  }
+  return (
+    <div style={{ paddingBottom: 8 }}>
+      <div className="checker">Auto-numbered terminal-to-terminal list.</div>
+      {wires.sort((a, b) => a.number - b.number).map(w => {
+        const a = sheet.components[w.from.compId];
+        const b = sheet.components[w.to.compId];
+        if (!a || !b) return null;
+        const aT = SYMBOLS[a.symType].terminals[w.from.termIdx];
+        const bT = SYMBOLS[b.symType].terminals[w.to.termIdx];
+        return (
+          <div key={w.id} className="wire-row">
+            <div className="num">{w.number}</div>
+            <div className="end">{a.tag}:{aT.id}</div>
+            <div className="end">{b.tag}:{bT.id}</div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function HistoryView({ state, dispatch, showToast }) {
+  const [snapA, setSnapA] = useState(null);
+  const [snapB, setSnapB] = useState(null);
+  useEffect(() => {
+    if (snapA && snapB) {
+      const result = computeDiff(snapA, snapB, state.activeSheet);
+      dispatch({ type: 'SET_DIFF', diff: { snapA, snapB, result } });
+    } else {
+      dispatch({ type: 'SET_DIFF', diff: null });
+    }
+  }, [snapA, snapB, state.activeSheet]);
+
+  return (
+    <div style={{ padding: '8px 12px' }}>
+      <div className="checker" style={{ padding: '4px 0 6px' }}>Save a snapshot, then select two to see what changed on the canvas.</div>
+      <div style={{ display: 'flex', gap: 6, marginBottom: 12 }}>
+        <button className="primary" style={{ flex: 1 }} onClick={() => {
+          const name = prompt('Name this snapshot', `Snapshot ${state.snapshots.length + 1}`);
+          if (name) { dispatch({ type: 'TAKE_SNAPSHOT', name }); showToast('Snapshot saved'); }
+        }}>＋ Save snapshot</button>
+        {state.diff && <button onClick={() => { setSnapA(null); setSnapB(null); }}>Clear diff</button>}
+      </div>
+      {state.snapshots.length === 0 && (
+        <div className="empty-state" style={{ padding: '20px 0' }}>No snapshots yet.</div>
+      )}
+      {state.snapshots.map(s => {
+        const isA = snapA?.id === s.id;
+        const isB = snapB?.id === s.id;
+        return (
+          <div key={s.id}
+            className={`snap-row ${isA ? 'sel-a' : ''} ${isB ? 'sel-b' : ''}`}
+            onClick={() => {
+              if (isA) { setSnapA(null); return; }
+              if (isB) { setSnapB(null); return; }
+              if (!snapA) { setSnapA(s); return; }
+              if (!snapB) { setSnapB(s); return; }
+              setSnapA(snapB); setSnapB(s);
+            }}>
+            <span style={{ width: 16, height: 16, borderRadius: 4, background: isA ? 'var(--accent)' : isB ? 'var(--add)' : 'var(--panel-soft)', border: '1px solid var(--border)', color: 'white', fontSize: 10, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{isA ? 'A' : isB ? 'B' : ''}</span>
+            <div style={{ overflow: 'hidden' }}>
+              <div style={{ fontSize: 13 }}>{s.name}</div>
+              <div style={{ fontSize: 11, color: 'var(--text-dim)' }}>{Object.values(s.sheets).reduce((a, sh) => a + Object.keys(sh.components).length, 0)} parts</div>
+            </div>
+            <div className="when">{s.when.split(',')[1]?.trim() || s.when}</div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function RightPanel({ state, dispatch, sheet, showToast }) {
+  return (
+    <div className="right">
+      <div className="panel-tabs">
+        <button className={state.panel === 'inspector' ? 'active' : ''} onClick={() => dispatch({ type: 'SET_PANEL', panel: 'inspector' })}>Inspector</button>
+        <button className={state.panel === 'bom' ? 'active' : ''} onClick={() => dispatch({ type: 'SET_PANEL', panel: 'bom' })}>BOM</button>
+        {state.mode === 'expert' && <button className={state.panel === 'wires' ? 'active' : ''} onClick={() => dispatch({ type: 'SET_PANEL', panel: 'wires' })}>Wires</button>}
+        <button className={state.panel === 'history' ? 'active' : ''} onClick={() => dispatch({ type: 'SET_PANEL', panel: 'history' })}>History</button>
+      </div>
+      <div className="body">
+        {state.panel === 'inspector' && <Inspector state={state} dispatch={dispatch} sheet={sheet} showToast={showToast}/>}
+        {state.panel === 'bom' && <BOMView sheets={state.sheets}/>}
+        {state.panel === 'wires' && state.mode === 'expert' && <WireListView sheet={sheet}/>}
+        {state.panel === 'history' && <HistoryView state={state} dispatch={dispatch} showToast={showToast}/>}
+      </div>
+    </div>
+  );
+}
+
+function Palette({ open, onClose, state, dispatch, showToast }) {
+  const [q, setQ] = useState('');
+  const [idx, setIdx] = useState(0);
+  const items = useMemo(() => {
+    const list = [];
+    Object.entries(SYMBOLS).forEach(([k, s]) => list.push({ kind: 'place', key: k, label: `Insert ${s.label}`, meta: s.tagPrefix }));
+    Object.entries(TEMPLATES).forEach(([k, t]) => list.push({ kind: 'template', key: k, label: t.name, meta: 'template' }));
+    list.push({ kind: 'sheet', label: 'New sheet', meta: '⌘+K' });
+    list.push({ kind: 'snapshot', label: 'Save snapshot', meta: '⌘+S' });
+    list.push({ kind: 'style', label: state.symbolStyle === 'IEC' ? 'Switch to ANSI symbols' : 'Switch to IEC symbols', meta: 'toggle' });
+    list.push({ kind: 'mode',  label: state.mode === 'simple' ? 'Switch to Expert mode' : 'Switch to Simple mode', meta: 'toggle' });
+    const f = q.trim().toLowerCase();
+    if (!f) return list;
+    return list.filter(x => x.label.toLowerCase().includes(f));
+  }, [q, state.symbolStyle, state.mode]);
+  useEffect(() => { setIdx(0); }, [q]);
+  if (!open) return null;
+  const run = (item) => {
+    if (item.kind === 'place') { dispatch({ type: 'BEGIN_PLACE', symType: item.key }); showToast('Click canvas to place'); }
+    if (item.kind === 'template') { dispatch({ type: 'INSERT_TEMPLATE', tpl: TEMPLATES[item.key], cx: 240, cy: 220 }); showToast(`Inserted: ${TEMPLATES[item.key].name}`); }
+    if (item.kind === 'sheet') dispatch({ type: 'ADD_SHEET' });
+    if (item.kind === 'snapshot') { dispatch({ type: 'TAKE_SNAPSHOT', name: `Snapshot ${state.snapshots.length + 1}` }); showToast('Snapshot saved'); }
+    if (item.kind === 'style') dispatch({ type: 'SET_STYLE', style: state.symbolStyle === 'IEC' ? 'ANSI' : 'IEC' });
+    if (item.kind === 'mode')  dispatch({ type: 'SET_MODE', mode: state.mode === 'simple' ? 'expert' : 'simple' });
+    onClose();
+  };
+  return (
+    <div className="modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className="palette" onMouseDown={(e) => e.stopPropagation()}>
+        <input autoFocus value={q} onChange={(e) => setQ(e.target.value)}
+          placeholder="Search actions, components, templates…"
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') onClose();
+            if (e.key === 'ArrowDown') { e.preventDefault(); setIdx(i => Math.min(items.length - 1, i + 1)); }
+            if (e.key === 'ArrowUp') { e.preventDefault(); setIdx(i => Math.max(0, i - 1)); }
+            if (e.key === 'Enter' && items[idx]) run(items[idx]);
+          }}/>
+        <div className="palette-list">
+          {items.map((it, i) => (
+            <div key={i} className={`palette-item ${i === idx ? 'active' : ''}`} onMouseEnter={() => setIdx(i)} onMouseDown={() => run(it)}>
+              <span className="kicon">{it.kind === 'place' ? '+' : it.kind === 'template' ? '⌬' : '›'}</span>
+              <span>{it.label}</span>
+              <span className="meta">{it.meta}</span>
+            </div>
+          ))}
+          {items.length === 0 && <div style={{ padding: 16, color: 'var(--text-dim)', fontSize: 12 }}>No matches</div>}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Cursors({ canvasRef, active }) {
+  const [positions, setPositions] = useState([
+    { name: 'Maya', color: '#ec4899', x: 0.32, y: 0.4 },
+    { name: 'Jonas', color: '#0ea5e9', x: 0.7, y: 0.55 },
+  ]);
+  useEffect(() => {
+    if (!active) return;
+    let cancelled = false;
+    let tick = 0;
+    const id = setInterval(() => {
+      tick += 1;
+      setPositions(prev => prev.map((p, i) => {
+        const t = (tick + i * 7) * 0.06;
+        const nx = 0.5 + 0.32 * Math.sin(t * 0.9 + i);
+        const ny = 0.5 + 0.25 * Math.cos(t * 1.1 + i * 1.6);
+        return { ...p, x: nx, y: ny };
+      }));
+    }, 250);
+    return () => { cancelled = true; clearInterval(id); };
+  }, [active]);
+  if (!active || !canvasRef.current) return null;
+  const rect = canvasRef.current.getBoundingClientRect();
+  return (
+    <>
+      {positions.map(p => (
+        <div key={p.name} className="cursor" style={{
+          '--cursor-color': p.color,
+          left: rect.left + p.x * rect.width,
+          top: rect.top + p.y * rect.height,
+        }}>
+          <svg width="18" height="18" viewBox="0 0 18 18">
+            <path d="M 2 1 L 16 8 L 8 9 L 5 16 Z" fill={p.color} stroke="white" strokeWidth="1.2"/>
+          </svg>
+          <span className="name">{p.name}</span>
+        </div>
+      ))}
+    </>
+  );
+}
+
+function App() {
+  const [state, dispatch, history] = useUndoableReducer(reducer, initialState());
+  const [view, setView] = useState({ x: -50, y: -50, zoom: 1 });
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [toast, setToast] = useState('');
+  const [presence, setPresence] = useState(true);
+  const canvasRef = useRef(null);
+  const sheet = state.sheets[state.activeSheet];
+  const toastTimer = useRef(null);
+  const showToast = useCallback((msg) => {
+    setToast(msg);
+    clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => setToast(''), 1700);
+  }, []);
+
+  useEffect(() => {
+    const onKey = (e) => {
+      const inField = e.target.matches('input, textarea');
+      if ((e.metaKey || e.ctrlKey) && e.key === 'k') { e.preventDefault(); setPaletteOpen(o => !o); return; }
+      if (inField) return;
+      if (e.key === 'Escape') {
+        dispatch({ type: 'CANCEL_PLACE' });
+        dispatch({ type: 'CANCEL_WIRE' });
+        dispatch({ type: 'SELECT', id: null, kind: null });
+        return;
+      }
+      if ((e.metaKey || e.ctrlKey) && e.key === 'z') {
+        e.preventDefault();
+        if (e.shiftKey) dispatch({ type: 'REDO' });
+        else dispatch({ type: 'UNDO' });
+        return;
+      }
+      if ((e.metaKey || e.ctrlKey) && e.key === 'y') { e.preventDefault(); dispatch({ type: 'REDO' }); return; }
+      if ((e.metaKey || e.ctrlKey) && e.key === 'd' && state.selectedType === 'component') {
+        e.preventDefault();
+        dispatch({ type: 'DUPLICATE_COMPONENT', id: state.selectedId });
+        return;
+      }
+      if ((e.metaKey || e.ctrlKey) && e.key === 's') {
+        e.preventDefault();
+        dispatch({ type: 'TAKE_SNAPSHOT', name: `Snapshot ${state.snapshots.length + 1}` });
+        showToast('Snapshot saved');
+        return;
+      }
+      if (e.key === 'Delete' || e.key === 'Backspace') {
+        if (state.selectedType === 'component') dispatch({ type: 'DELETE_COMPONENT', id: state.selectedId });
+        if (state.selectedType === 'wire') dispatch({ type: 'DELETE_WIRE', id: state.selectedId });
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [state.selectedId, state.selectedType, state.snapshots.length, showToast]);
+
+  const compCount = Object.keys(sheet.components).length;
+  const wireCount = Object.keys(sheet.wires).length;
+
+  return (
+    <div className="app">
+      <div className="topbar">
+        <div className="brand"><span className="brand-dot"/>Voltline</div>
+        <span className="divider"/>
+        <div className="group">
+          <span className="pill live">● live</span>
+          <span style={{ color: 'var(--text-mid)', fontSize: 12 }}>{compCount} parts · {wireCount} wires</span>
+        </div>
+        <span className="divider"/>
+        <div className="group">
+          <div className="seg">
+            <button className={state.symbolStyle === 'IEC' ? 'active' : ''} onClick={() => dispatch({ type: 'SET_STYLE', style: 'IEC' })}>IEC</button>
+            <button className={state.symbolStyle === 'ANSI' ? 'active' : ''} onClick={() => dispatch({ type: 'SET_STYLE', style: 'ANSI' })}>ANSI</button>
+          </div>
+          <div className="seg">
+            <button className={state.mode === 'simple' ? 'active' : ''} onClick={() => dispatch({ type: 'SET_MODE', mode: 'simple' })}>Simple</button>
+            <button className={state.mode === 'expert' ? 'active' : ''} onClick={() => dispatch({ type: 'SET_MODE', mode: 'expert' })}>Expert</button>
+          </div>
+        </div>
+        <div className="right">
+          <button disabled={!history.canUndo} className="ghost" onClick={() => dispatch({ type: 'UNDO' })}>↶ Undo</button>
+          <button disabled={!history.canRedo} className="ghost" onClick={() => dispatch({ type: 'REDO' })}>↷ Redo</button>
+          <span className="divider"/>
+          <button className="ghost" onClick={() => setPaletteOpen(true)}>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+              <span>Search</span>
+              <span className="key-hint"><kbd>⌘K</kbd></span>
+            </span>
+          </button>
+          <button onClick={() => setPresence(p => !p)} className="ghost" title="Toggle presence">
+            <div style={{ display: 'inline-flex', gap: 2 }}>
+              <span className="avatar" style={{ background: '#ec4899' }}>M</span>
+              <span className="avatar" style={{ background: '#0ea5e9' }}>J</span>
+              <span className="avatar" style={{ background: '#5b5bd6' }}>You</span>
+            </div>
+          </button>
+        </div>
+      </div>
+      <LeftPanel state={state} dispatch={dispatch} showToast={showToast}/>
+      <div className="main" ref={canvasRef}>
+        {state.diff && (
+          <div className="diff-banner">
+            <span>Comparing snapshots</span>
+            <div className="legend">
+              <span><span className="swatch" style={{ background: '#16a34a' }}/>added</span>
+              <span><span className="swatch" style={{ background: '#ef4444' }}/>removed</span>
+              <span><span className="swatch" style={{ background: '#d97706' }}/>changed</span>
+            </div>
+            <button style={{ marginLeft: 'auto' }} onClick={() => dispatch({ type: 'SET_DIFF', diff: null })}>Exit diff</button>
+          </div>
+        )}
+        <Canvas state={state} dispatch={dispatch} view={view} setView={setView} showToast={showToast}/>
+        <div className="floating zoom-controls">
+          <button onClick={() => setView(v => ({ ...v, zoom: Math.max(0.25, v.zoom * 0.8) }))}>−</button>
+          <span className="pct">{Math.round(view.zoom * 100)}%</span>
+          <button onClick={() => setView(v => ({ ...v, zoom: Math.min(3, v.zoom * 1.25) }))}>+</button>
+          <button onClick={() => setView({ x: -50, y: -50, zoom: 1 })}>Fit</button>
+        </div>
+        <div className="floating help-hint">
+          <kbd>⌘K</kbd> palette · <kbd>⌥</kbd>+drag pan · scroll zoom · <kbd>Del</kbd> remove · <kbd>⌘D</kbd> duplicate · <kbd>⌘S</kbd> snapshot · <kbd>⌘Z</kbd> undo
+        </div>
+        <Cursors canvasRef={canvasRef} active={presence}/>
+        <div className={`toast ${toast ? 'show' : ''}`}>{toast}</div>
+      </div>
+      <RightPanel state={state} dispatch={dispatch} sheet={sheet} showToast={showToast}/>
+      <Palette open={paletteOpen} onClose={() => setPaletteOpen(false)} state={state} dispatch={dispatch} showToast={showToast}/>
+    </div>
+  );
+}
+
+const root = ReactDOM.createRoot(document.getElementById('root'));
+root.render(<App/>);
+</script>
+<script>
+(function() {
+  const src = document.getElementById('app-src').textContent;
+  try {
+    const out = Babel.transform(src, {
+      plugins: [['transform-react-jsx', { runtime: 'classic', pragma: 'React.createElement', pragmaFrag: 'React.Fragment' }]]
+    }).code;
+    new Function(out)();
+  } catch (e) {
+    console.error('Voltline boot error:', e);
+    document.getElementById('root').innerHTML = '<pre style="padding:20px;color:#b91c1c;font-family:ui-monospace,monospace;font-size:12px;white-space:pre-wrap">' + (e.stack || e.message) + '</pre>';
+  }
+})();
+</script>
+</body>
+</html>
